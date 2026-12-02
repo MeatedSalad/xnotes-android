@@ -1030,6 +1030,10 @@ private fun FunctionPane(
         ?.takeIf { it.isFinite() }
     val needsLimitPoint = approach != LimitApproach.POSITIVE_INFINITY && approach != LimitApproach.NEGATIVE_INFINITY
     val limitValid = activeExpression != null && (!needsLimitPoint || limitAt != null)
+    val activeFunctionName = functionLabel(functions.indexOfFirst { it.id == activeFunctionId }).substringBefore('(')
+    val functionValueAtPoint = if (activeExpression != null && limitAt != null) {
+        runCatching { activeExpression.evaluate(limitAt, answer = answer) }.getOrNull()
+    } else null
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PanelCard {
@@ -1074,6 +1078,25 @@ private fun FunctionPane(
                         )
                     } else {
                         Text("As x approaches ${if (approach == LimitApproach.POSITIVE_INFINITY) "+∞" else "−∞"}", color = palette.text.toComposeColor(), fontSize = 13.sp)
+                    }
+                    if (needsLimitPoint && activeExpression != null && limitAt != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "$activeFunctionName(${formatMathValue(limitAt)})",
+                                color = palette.textDim.toComposeColor(),
+                                fontSize = 13.sp,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "= ${functionValueAtPoint?.let(::formatMathValue) ?: "Undefined"}",
+                                color = palette.text.toComposeColor(),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box {
