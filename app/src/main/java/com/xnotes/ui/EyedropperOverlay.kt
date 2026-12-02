@@ -209,8 +209,13 @@ private class PixelSampler(private val window: Window) {
     private fun read(x: Int, y: Int, request: (android.graphics.Rect, Bitmap, PixelCopy.OnPixelCopyFinishedListener) -> Unit, then: (Int?) -> Unit) {
         val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         try {
-            request(android.graphics.Rect(x, y, x + 1, y + 1), pixel) { then(if (it == PixelCopy.SUCCESS) pixel.getPixel(0, 0) else null) }
+            request(android.graphics.Rect(x, y, x + 1, y + 1), pixel) { result ->
+                val value = if (result == PixelCopy.SUCCESS) pixel.getPixel(0, 0) else null
+                pixel.recycle()
+                then(value)
+            }
         } catch (e: IllegalArgumentException) {
+            pixel.recycle()
             then(null)
         }
     }

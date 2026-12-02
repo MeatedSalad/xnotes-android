@@ -854,6 +854,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             // Both editors write inserted images into the same purged-on-launch temp dir.
             it.imageDir = imageDir
             it.onMessage = { m, action -> say(m, action) }
+            it.onFingerDrawsChanged = { enabled -> applyPreferences(preferences.copy(fingerDraws = enabled)) }
             for (t in ToolDefaults.persistedTools) it.setToolConfig(t, settings.configFor(t))
             it.armShapeConfig(settings.shapeConfig)
             it.toolbarColors = toolbarColors
@@ -2609,8 +2610,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun insertImage(bytes: ByteArray) = insertImageAt(bytes, null)
 
+    /** Insert text composed in the large multiline insert dialog as one editable item. */
+    fun insertLongText(text: String) = controller.insertLongText(text)
+
     /** Insert an image, centred on [atContent] (or on the current page when null). */
-    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?) {
+    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?): Boolean {
         val file = runCatching {
             java.io.File.createTempFile("img", null, imageDir).apply { writeBytes(bytes) }
         }.getOrNull()
@@ -2618,7 +2622,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (file == null || size == null || size.width <= 0 || size.height <= 0) {
             file?.delete()
             message = appContext.getString(R.string.err_read_image)
-            return
+            return false
         }
         val index = (atContent?.let { state.pageIndexAtContent(it) } ?: state.currentPageIndex())
             .coerceIn(0, state.document.pages.lastIndex)
@@ -2650,6 +2654,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         state.document.dirty = true
         refreshContent()
         view.requestRender()
+        return true
     }
 
     /**
@@ -3288,6 +3293,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** The page in view, or null when there is none. */
     val currentPage: Page? get() = state.document.pages.getOrNull(state.currentPageIndex())
+
+    /** Index of the page currently centred in the view. */
+    val currentPageIndex: Int get() = state.currentPageIndex()
 
     /** The current page's own style override (an empty [PageStyle] when there is no page). */
     val currentPageStyle: PageStyle

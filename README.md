@@ -3,17 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/shardulvs/xnotes-android/releases/latest"><img src="https://img.shields.io/github/v/release/shardulvs/xnotes-android?style=flat-square&label=release&color=blue" alt="Release" /></a>
-  <a href="https://f-droid.org/en/packages/com.xnotes"><img src="https://img.shields.io/f-droid/v/com.xnotes?style=flat-square" alt="F-Droid" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange?style=flat-square" alt="License" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
-  <a href="https://github.com/sponsors/shardulvs"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-ec6cb9?style=flat-square&logo=githubsponsors&logoColor=white" alt="Sponsor" /></a>
-</p>
-
-<p align="center">
-  <a href="https://f-droid.org/en/packages/com.xnotes"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" height="70" alt="Get it on F-Droid" /></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/shardulvs/xnotes-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/fcd1807c8f8d2b8a5e27d4214ac4d472ed045598/assets/graphics/badge_obtainium.png" height="70" alt="Get it on Obtainium" /></a>
-  <a href="https://play.google.com/store/apps/details?id=com.xnotes"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="70" alt="Get it on Google Play" /></a>
 </p>
 
 <p align="center">
@@ -31,6 +22,16 @@
 ---
 
 ## Features
+
+This is a feature-focused fork of [XNote by Shardul Vikram Singh](https://github.com/shardulvs/xnotes-android). It keeps the original notebook and drawing app and adds:
+
+- **Scientific math workspace**: structured formula input, a scientific keypad, numerical limits and multi-function graphs that can be inserted as vector objects.
+- **PowerPoint pages**: import `.pptx` slides into a note so you can annotate them on the canvas.
+- **Long-form text**: compose and place larger text blocks more comfortably.
+- **Touch and stylus choice**: choose how drawing input behaves on touch devices.
+- **More geometry tools**: focused shape presets, including cubes and pyramids.
+
+The original project and its MIT license remain credited; bundled libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 - **Ink that feels like a pen**: pressure-sensitive and low latency, with pens and highlighters.
 - **Neon glow**: make any pen glow.
@@ -50,6 +51,7 @@
 - **Real PDF export**: sharp vector output with selectable text, links and bookmarks.
 - **Markdown**: write in markdown and it formats as you type.
 - **Typed notes**: tables, LaTeX equations and code highlighting, right on the page.
+- **School math tools**: a scientific calculator, function plots, and numerical one-sided, two-sided and infinite-limit estimates. Insert a plotted graph into a note as a movable vector image.
 - **Audio recording**: record a lecture as you write, and your ink replays in sync with it.
 - **20+ page templates**: Cornell, planners, music staves, isometric and more.
 - **Endless themes**: any accent colour, eight styles for each, dual tone and Material You.
@@ -63,20 +65,16 @@
 
 ## Install
 
-| Channel | |
-|---|---|
-| [GitHub Releases](https://github.com/shardulvs/xnotes-android/releases/latest) | Signed APK |
-| [F-Droid](https://f-droid.org/en/packages/com.xnotes) | Built reproducibly from source |
-| [Google Play](https://play.google.com/store/apps/details?id=com.xnotes) | Automatic updates |
-
-GitHub and F-Droid ship the same signed APK, so you can switch between them without reinstalling.
+This fork does not publish a release APK yet. Build the debug app from source using the instructions below. For official XNote releases, see the [upstream project](https://github.com/shardulvs/xnotes-android).
 
 ## Build from source
 
 Needs JDK 17, NDK 27.0.12077973 and CMake 3.22.1.
 
 ```bash
-git clone https://github.com/shardulvs/xnotes-android.git
+git clone https://github.com/MeatedSalad/xnotes-android.git
 cd xnotes-android
-JAVA_HOME=/path/to/jdk-17 ./gradlew assembleDebug
+./gradlew assembleDebug
 ```
+
+On Windows, run `gradlew.bat assembleDebug` from the project directory.

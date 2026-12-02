@@ -262,7 +262,13 @@ fun PreferencesPane(
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_input))
-            CheckRow(stringResource(R.string.pref_finger_draws), prefs.fingerDraws) { update(prefs.copy(fingerDraws = it)) }
+            FieldLabel(stringResource(R.string.pref_drawing_input))
+            PanelSegmented(
+                listOf(stringResource(R.string.pref_draw_finger_and_stylus), stringResource(R.string.pref_draw_stylus_only)),
+                selected = if (prefs.fingerDraws) 0 else 1,
+                onSelect = { update(prefs.copy(fingerDraws = it == 0)) },
+                height = 36.dp,
+            )
             FieldLabel(stringResource(R.string.pref_zoom_lock_pan))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

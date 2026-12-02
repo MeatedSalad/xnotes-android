@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import com.hrm.latex.renderer.layout.LayoutMap
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.renderer.model.LatexTheme
@@ -36,6 +37,25 @@ import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+
+internal data class MathCursorNodeBox(
+    val sourceStart: Int,
+    val sourceEnd: Int,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val baseline: Float,
+)
+
+internal data class MathCursorLayout(
+    val box: MathBox,
+    val nodes: List<MathCursorNodeBox>,
+    val map: LayoutMap,
+    val padX: Float,
+    val padY: Float,
+    val renderLayout: Any,
+)
 
 /**
  * Typesets and draws the flow's LaTeX, through a renderer that can only be built
@@ -209,6 +229,53 @@ object MathRendering : MathTypesetter {
         settings.get(f)?.let { return it.box }
         // The library caches in plain maps, so every call into it is serialized here.
         return synchronized(this) { settings.get(f) ?: layOut(e, f).first }.box
+    }
+
+    /** A single native LaTeX layout plus its node bounds for exact caret and tap positions. */
+    internal fun measureWithCursorMap(latex: String, sizePt: Double, display: Boolean, color: Rgba): MathCursorLayout? {
+        if (latex.isBlank()) return null
+        val e = awaitEngine() ?: return null
+        if (e.spPx <= 0f) return null
+        return synchronized(this) {
+            val map = LayoutMap()
+            val nodes = runCatching { LatexInternals.parse(source(latex, display)) }.getOrDefault(emptyList())
+            val layout = runCatching {
+                LatexInternals.layout(nodes, config(e, sizePt, color), e.fonts, e.metrics, e.text, e.density, map)
+            }.getOrNull() ?: return@synchronized null
+            val cursorNodes = LatexInternals.cursorBoxes(map, layout).map { node ->
+                MathCursorNodeBox(
+                    sourceStart = node.sourceStart,
+                    sourceEnd = node.sourceEnd,
+                    x = node.x,
+                    y = node.y,
+                    width = node.width,
+                    height = node.height,
+                    baseline = node.baseline,
+                )
+            }
+            val (padX, padY) = LatexInternals.padding(layout)
+            MathCursorLayout(boxOf(layout), cursorNodes, map, padX, padY, layout)
+        }
+    }
+
+    /** Draw the exact measured layout used to position the caret, without laying the formula out again. */
+    internal fun drawVector(canvas: Canvas, cursorLayout: MathCursorLayout): Boolean {
+        val e = engine ?: return false
+        return synchronized(this) {
+            runCatching {
+                val layout = cursorLayout.renderLayout
+                val size = Size(LatexInternals.width(layout), LatexInternals.height(layout))
+                CanvasDrawScope().draw(
+                    e.density,
+                    LayoutDirection.Ltr,
+                    androidx.compose.ui.graphics.Canvas(canvas),
+                    size,
+                ) {
+                    LatexInternals.draw(this, layout)
+                }
+                true
+            }.getOrDefault(false)
+        }
     }
 
     override fun size(latex: String, sizePt: Double, display: Boolean): MathSize {

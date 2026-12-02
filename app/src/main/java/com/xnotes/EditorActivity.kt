@@ -58,6 +58,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -88,6 +90,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowInsetsCompat
@@ -106,6 +109,7 @@ import com.xnotes.ui.theme.XnotesTheme
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** How long the maths waits for the font bytes it measures with before going without. */
@@ -358,6 +362,14 @@ private fun EditorScreen(
     var pendingCanvasInsert by remember { mutableStateOf<PendingInsert?>(null) }
     // The pane and page a side-panel "Insert PDF" picked a file for.
     var pendingPdfInsert by remember { mutableStateOf<PendingPdfInsert?>(null) }
+    // The pane whose infinite canvas is waiting for PDF pages.
+    var pendingCanvasPdf by remember { mutableStateOf<Editor?>(null) }
+    // A selected PowerPoint deck is rendered as individually annotatable canvas slides.
+    var pendingCanvasPptx by remember { mutableStateOf<Editor?>(null) }
+    var pptxImportRequest by remember { mutableStateOf<PendingCanvasPptx?>(null) }
+    var pptxImportDetail by remember { mutableStateOf("") }
+    var pptxImportFraction by remember { mutableStateOf<Float?>(null) }
+    var pptxImportWebView by remember { mutableStateOf<android.webkit.WebView?>(null) }
     var pendingShareUri by remember { mutableStateOf<String?>(null) }
     var pendingSaveCopyUri by remember { mutableStateOf<String?>(null) }
     // A finished PDF render awaiting a SAF "Save as" destination (open-note / file / pages export).
@@ -586,7 +598,21 @@ private fun EditorScreen(
     // A PDF picked from a page's menu in the side panel; its pages go in right after that page.
     val insertPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val pending = pendingPdfInsert; pendingPdfInsert = null
-        if (uri != null && pending != null) scope.launch { pending.editor.insertPdfAfter(pending.after, uri.toString()) }
+        val canvas = pendingCanvasPdf; pendingCanvasPdf = null
+        if (uri != null) when {
+            pending != null -> scope.launch { pending.editor.insertPdfAfter(pending.after, uri.toString()) }
+            canvas != null -> scope.launch { canvas.infinite.insertPdf(uri.toString()) }
+        }
+    }
+
+    val insertCanvasPptxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val canvas = pendingCanvasPptx
+        pendingCanvasPptx = null
+        if (uri != null && canvas != null) {
+            pptxImportDetail = context.getString(R.string.pptx_import_start)
+            pptxImportFraction = null
+            pptxImportRequest = PendingCanvasPptx(canvas, uri.toString())
+        }
     }
 
     // Images picked for the sticker library (multi-select), stored on disk by the editor.
@@ -1131,6 +1157,16 @@ private fun EditorScreen(
                     pendingCanvasInsert = PendingInsert(pane, at)
                     insertCanvasImageLauncher.launch(arrayOf("image/*"))
                 },
+                onInsertCanvasPdf = { pane ->
+                    pendingCanvasPdf = pane
+                    insertPdfLauncher.launch(arrayOf("application/pdf"))
+                },
+                onInsertCanvasPptx = { pane ->
+                    if (pptxImportRequest == null) {
+                        pendingCanvasPptx = pane
+                        insertCanvasPptxLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.presentationml.presentation"))
+                    }
+                },
                 onTakePhoto = { pane -> takePhoto(pane) },
                 onShareImage = { file ->
                     runCatching { launchShare(file, file.nameWithoutExtension, "image/png") }
@@ -1195,7 +1231,57 @@ private fun EditorScreen(
                 },
             )
             SplitHost(editor, actions)
+            if (pptxImportRequest != null) {
+                AndroidView(
+                    factory = { viewContext ->
+                        android.webkit.WebView(viewContext).also {
+                            it.isClickable = false
+                            it.isFocusable = false
+                            it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            pptxImportWebView = it
+                        }
+                    },
+                    update = { pptxImportWebView = it },
+                    modifier = Modifier.fillMaxSize().alpha(0f),
+                )
+                val webView = pptxImportWebView
+                if (webView != null) {
+                    androidx.compose.runtime.DisposableEffect(webView) {
+                        onDispose {
+                            webView.stopLoading()
+                            webView.removeJavascriptInterface("XNotesNative")
+                            webView.destroy()
+                            if (pptxImportWebView === webView) pptxImportWebView = null
+                        }
+                    }
+                }
+            }
         }
+    }
+    LaunchedEffect(pptxImportRequest) {
+        val request = pptxImportRequest ?: return@LaunchedEffect
+        val webView = snapshotFlow { pptxImportWebView }.first { it != null }!!
+        try {
+            request.editor.infinite.insertPptx(request.uri, webView) { completed, total ->
+                pptxImportDetail = context.getString(R.string.pptx_import_progress, completed.coerceAtLeast(1), total)
+                pptxImportFraction = if (total > 0) completed.toFloat() / total else null
+            }
+        } finally {
+            if (pptxImportRequest === request) {
+                pptxImportRequest = null
+                pptxImportDetail = ""
+                pptxImportFraction = null
+            }
+        }
+    }
+    if (pptxImportRequest != null) {
+        com.xnotes.ui.ProgressDialog(
+            title = stringResource(R.string.importing_powerpoint),
+            detail = pptxImportDetail.ifBlank { stringResource(R.string.pptx_import_start) },
+            fraction = pptxImportFraction,
+            keepScreenOn = true,
+            onCancel = { pptxImportRequest = null },
+        )
     }
     // A PDF another app has written to since xnotes last did: which version it opens as is asked first.
     listOfNotNull(editor, editor.secondary).forEach { pane ->
@@ -1350,6 +1436,9 @@ private class PendingPages(val editor: Editor, val pages: List<Int>)
 /** A side-panel "Insert PDF" waiting on the picker: the pane, and the page its pages go after. */
 private class PendingPdfInsert(val editor: Editor, val after: Int)
 
+/** A picked deck being rendered as noteable images on the infinite canvas. */
+private class PendingCanvasPptx(val editor: Editor, val uri: String)
+
 /** Explorer picks waiting on the file their PDFs go to; [onStarted] runs once one is chosen. */
 private class PendingPdfs(val picked: List<com.xnotes.ui.BrowseEntry>, val onStarted: () -> Unit)
 
@@ -1406,6 +1495,8 @@ private class PaneActions(
     val onClosePane: (Editor) -> Unit,
     val onInsertImage: (Editor, com.xnotes.core.geometry.Pt?) -> Unit,
     val onInsertCanvasImage: (Editor, com.xnotes.core.geometry.Pt?) -> Unit,
+    val onInsertCanvasPdf: (Editor) -> Unit,
+    val onInsertCanvasPptx: (Editor) -> Unit,
     /** Take a photo with the camera app and place it like an inserted picture, on the canvas when [Editor.canvasOpen]. */
     val onTakePhoto: (Editor) -> Unit,
     val onAddStickers: () -> Unit,
@@ -1609,6 +1700,8 @@ private fun EditorPane(
                         onToggleFullscreen = actions.onToggleFullscreen,
                         onOpenBackstage = actions.onOpenBackstage,
                         onInsertImage = { actions.onInsertCanvasImage(editor, null) },
+                        onInsertPdf = { actions.onInsertCanvasPdf(editor) },
+                        onInsertPptx = { actions.onInsertCanvasPptx(editor) },
                         onClosePane = onClose,
                         onInsertAudio = { actions.onInsertAudio(editor) },
                         onRecordAudio = { actions.onRecordAudio(editor) },
@@ -1652,6 +1745,7 @@ private fun EditorPane(
                         onInsertAudio = { actions.onInsertAudio(editor) },
                         onRecordAudio = { actions.onRecordAudio(editor) },
                         onTakePhoto = { actions.onTakePhoto(editor) },
+                        onInsertPdf = { actions.onInsertPdf(editor, editor.currentPageIndex) },
                     ) }
                 }
                 // The format bar runs along the bottom of the resized column, so right over the soft keyboard.

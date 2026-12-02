@@ -205,7 +205,7 @@
     <string name="shape_callout_thought">思想气泡</string>
     <string name="shape_callout_line">线形标注</string>
     <string name="shape_burst">爆炸形</string>
-    <string name="shape_page_solids_math">立体和数学</string>
+    <string name="shape_page_solids_math">立体图形</string>
     <string name="shape_solid_cube">立方体</string>
     <string name="shape_solid_cylinder">圆柱</string>
     <string name="shape_solid_cone">圆锥</string>
@@ -320,6 +320,9 @@
     <string name="pref_start_fullscreen">启动时全屏</string>
     <string name="pref_input">输入</string>
     <string name="pref_finger_draws">用手指绘制（关闭时手指用于平移）</string>
+    <string name="pref_drawing_input">绘图输入方式</string>
+    <string name="pref_draw_finger_and_stylus">手指和触控笔</string>
+    <string name="pref_draw_stylus_only">仅触控笔</string>
     <string name="pref_zoom_lock_pan">锁定缩放时的平移方式</string>
     <string name="pan_single">单指平移</string>
     <string name="pan_two">双指平移</string>
@@ -521,6 +524,12 @@
     <string name="err_read_image">无法读取图片。</string>
     <string name="err_read_file">无法读取文件。</string>
     <string name="err_insert_pdf">无法插入该 PDF。</string>
+    <string name="err_insert_pptx">无法插入该演示文稿。</string>
+    <string name="inserted_pptx_slides">已插入 %1$d 张幻灯片。每张都可以单独移动和批注。</string>
+    <string name="insert_pptx_slides">插入 PowerPoint 幻灯片</string>
+    <string name="importing_powerpoint">正在导入演示文稿</string>
+    <string name="pptx_import_start">正在准备幻灯片…</string>
+    <string name="pptx_import_progress">正在导入第 %1$d / %2$d 张幻灯片…</string>
     <string name="err_open_second">无法打开第二个笔记。</string>
     <string name="share_named">分享 %1$s</string>
     <string name="err_share_note">无法分享笔记。</string>

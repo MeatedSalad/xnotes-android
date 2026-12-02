@@ -13,6 +13,7 @@ import com.hrm.latex.renderer.font.MathFontProvider
 import com.hrm.latex.renderer.font.MathFontProviderFactory
 import com.hrm.latex.renderer.layout.LatexRenderResult
 import com.hrm.latex.renderer.layout.LatexRenderer
+import com.hrm.latex.renderer.layout.LayoutMap
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.renderer.model.defaultLatexFontFamilies
@@ -45,10 +46,50 @@ object LatexInternals {
         metrics: Any?,
         text: TextMeasurer,
         density: Density,
+        layoutMap: LayoutMap? = null,
     ): Any? {
         if (nodes.isEmpty()) return null
-        val r = LatexRenderer.measure(nodes, config.toContext(false, fonts, metrics as MathFontProvider?), text, density)
+        val r = LatexRenderer.measure(
+            nodes,
+            config.toContext(false, fonts, metrics as MathFontProvider?),
+            text,
+            density,
+            layoutMap = layoutMap,
+        )
         return r.takeIf { it.layout.width > 0f && it.layout.height > 0f }
+    }
+
+    /** Source ranges and painted boxes from the renderer, used for accurate calculator carets. */
+    internal fun cursorBoxes(layoutMap: LayoutMap, layout: Any): List<MathNodeBox> {
+        val result = layout as LatexRenderResult
+        return layoutMap.entries().mapNotNull { entry ->
+            val range = entry.node.sourceRange ?: return@mapNotNull null
+            MathNodeBox(
+                sourceStart = range.start,
+                sourceEnd = range.end,
+                x = entry.relX + result.horizontalPadding,
+                y = entry.relY + result.verticalPadding,
+                width = entry.width,
+                height = entry.height,
+                baseline = entry.baseline,
+            )
+        }
+    }
+
+    internal data class MathNodeBox(
+        val sourceStart: Int,
+        val sourceEnd: Int,
+        val x: Float,
+        val y: Float,
+        val width: Float,
+        val height: Float,
+        val baseline: Float,
+    )
+
+    /** The canvas padding [cursorBoxes] coordinates are relative to. */
+    internal fun padding(layout: Any): Pair<Float, Float> {
+        val r = layout as LatexRenderResult
+        return r.horizontalPadding to r.verticalPadding
     }
 
     internal fun width(layout: Any): Float = (layout as LatexRenderResult).canvasWidth

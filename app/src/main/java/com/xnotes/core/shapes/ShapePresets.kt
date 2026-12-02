@@ -26,7 +26,7 @@ class ShapePage(val key: String, val presets: List<ShapePreset>)
 /** The chips the shape picker offers, page by page. */
 object ShapePresets {
 
-    const val ROWS = 4
+    const val ROWS = 2
     const val COLUMNS = 6
 
     /** The key of the chip that places a polygon corner by corner rather than by dragging a box. */
@@ -38,26 +38,11 @@ object ShapePresets {
             ShapePreset("line", ShapeKind.LINE),
             ShapePreset("arrow", ShapeKind.ARROW),
             ShapePreset("rectangle", ShapeKind.RECTANGLE),
-            ShapePreset("rounded_rect", ShapeKind.ROUNDED_RECT),
             ShapePreset("square", ShapeKind.SQUARE),
-            ShapePreset("capsule", ShapeKind.CAPSULE),
             ShapePreset("ellipse", ShapeKind.ELLIPSE),
             ShapePreset("circle", ShapeKind.CIRCLE),
             ShapePreset("triangle", ShapeKind.TRIANGLE),
-            ShapePreset("right_triangle", ShapeKind.RIGHT_TRIANGLE),
             ShapePreset("diamond", ShapeKind.DIAMOND),
-            ShapePreset("parallelogram", ShapeKind.PARALLELOGRAM),
-            ShapePreset("trapezoid", ShapeKind.TRAPEZOID),
-            ShapePreset("pentagon", ShapeKind.REGULAR_POLYGON, n = 5),
-            ShapePreset("hexagon", ShapeKind.REGULAR_POLYGON, n = 6),
-            ShapePreset("octagon", ShapeKind.REGULAR_POLYGON, n = 8),
-            ShapePreset("star", ShapeKind.STAR),
-            ShapePreset("cross", ShapeKind.CROSS),
-            ShapePreset("heart", ShapeKind.HEART),
-            ShapePreset("cloud", ShapeKind.CLOUD),
-            ShapePreset("ring", ShapeKind.RING),
-            ShapePreset("pie", ShapeKind.PIE),
-            ShapePreset("arc", ShapeKind.ARC),
             ShapePreset(
                 FREE_POLYGON, ShapeKind.POLYGON,
                 iconPath = listOf(
@@ -65,6 +50,25 @@ object ShapePresets {
                 ),
             ),
         ),
+    )
+
+    // Kept in the key catalog so notes and saved tool settings made with older releases still load.
+    private val olderBasicChoices = listOf(
+        ShapePreset("rounded_rect", ShapeKind.ROUNDED_RECT),
+        ShapePreset("capsule", ShapeKind.CAPSULE),
+        ShapePreset("right_triangle", ShapeKind.RIGHT_TRIANGLE),
+        ShapePreset("parallelogram", ShapeKind.PARALLELOGRAM),
+        ShapePreset("trapezoid", ShapeKind.TRAPEZOID),
+        ShapePreset("pentagon", ShapeKind.REGULAR_POLYGON, n = 5),
+        ShapePreset("hexagon", ShapeKind.REGULAR_POLYGON, n = 6),
+        ShapePreset("octagon", ShapeKind.REGULAR_POLYGON, n = 8),
+        ShapePreset("star", ShapeKind.STAR),
+        ShapePreset("cross", ShapeKind.CROSS),
+        ShapePreset("heart", ShapeKind.HEART),
+        ShapePreset("cloud", ShapeKind.CLOUD),
+        ShapePreset("ring", ShapeKind.RING),
+        ShapePreset("pie", ShapeKind.PIE),
+        ShapePreset("arc", ShapeKind.ARC),
     )
 
     val flowchart = ShapePage(
@@ -137,25 +141,30 @@ object ShapePresets {
             ShapePreset("solid_sphere", SolidMathKinds.SPHERE),
             ShapePreset("solid_pyramid", SolidMathKinds.PYRAMID),
             ShapePreset("solid_tetrahedron", SolidMathKinds.TETRAHEDRON),
-            ShapePreset("solid_tri_prism", SolidMathKinds.TRI_PRISM),
-            ShapePreset("solid_hex_prism", SolidMathKinds.HEX_PRISM),
-            ShapePreset("solid_frustum", SolidMathKinds.FRUSTUM),
-            ShapePreset("solid_hemisphere", SolidMathKinds.HEMISPHERE),
-            ShapePreset("math_axes_2d", SolidMathKinds.AXES_2D),
-            ShapePreset("math_axes_3d", SolidMathKinds.AXES_3D),
-            ShapePreset("math_number_line", SolidMathKinds.NUMBER_LINE),
-            ShapePreset("math_grid", SolidMathKinds.GRID),
-            ShapePreset("math_angle", SolidMathKinds.ANGLE),
-            ShapePreset("math_right_angle", SolidMathKinds.RIGHT_ANGLE),
-            ShapePreset("math_curly_brace", SolidMathKinds.CURLY_BRACE),
-            ShapePreset("math_square_bracket", SolidMathKinds.SQUARE_BRACKET),
-            ShapePreset("math_round_bracket", SolidMathKinds.ROUND_BRACKET),
         ),
     )
 
-    val pages: List<ShapePage> = listOf(basic, flowchart, arrows, solidsMath)
+    private val olderSolidMathChoices = listOf(
+        ShapePreset("solid_tri_prism", SolidMathKinds.TRI_PRISM),
+        ShapePreset("solid_hex_prism", SolidMathKinds.HEX_PRISM),
+        ShapePreset("solid_frustum", SolidMathKinds.FRUSTUM),
+        ShapePreset("solid_hemisphere", SolidMathKinds.HEMISPHERE),
+        ShapePreset("math_axes_2d", SolidMathKinds.AXES_2D),
+        ShapePreset("math_axes_3d", SolidMathKinds.AXES_3D),
+        ShapePreset("math_number_line", SolidMathKinds.NUMBER_LINE),
+        ShapePreset("math_grid", SolidMathKinds.GRID),
+        ShapePreset("math_angle", SolidMathKinds.ANGLE),
+        ShapePreset("math_right_angle", SolidMathKinds.RIGHT_ANGLE),
+        ShapePreset("math_curly_brace", SolidMathKinds.CURLY_BRACE),
+        ShapePreset("math_square_bracket", SolidMathKinds.SQUARE_BRACKET),
+        ShapePreset("math_round_bracket", SolidMathKinds.ROUND_BRACKET),
+    )
 
-    val all: List<ShapePreset> = pages.flatMap { it.presets }
+    // Keep only a basic drawing page and a compact page of common solids in the picker.
+    val pages: List<ShapePage> = listOf(basic, solidsMath)
+
+    val all: List<ShapePreset> = listOf(basic, flowchart, arrows, solidsMath).flatMap { it.presets } +
+        olderBasicChoices + olderSolidMathChoices
 
     private val byKey = all.associateBy { it.key }
 

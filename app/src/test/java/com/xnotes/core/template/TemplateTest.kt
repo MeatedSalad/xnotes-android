@@ -490,7 +490,8 @@ class TemplateTest {
 
     @Test
     fun theBundledAiGuideHoldsTheSpecAndExamplesThatRead() {
-        val text = File("src/main/assets/templates/AI.md").readText()
+        // The bundled asset is checked out with platform-native line endings on Windows.
+        val text = File("src/main/assets/templates/AI.md").readText().replace("\r\n", "\n")
         assertTrue(text.contains("\n# xtemplate for AI assistants\n"))
         assertTrue(text.contains("\n## xtemplate format, version 1\n"))
         val examples = text.substringAfter("\n## Examples\n").substringBefore("\n## Your turn\n")

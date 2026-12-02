@@ -78,6 +78,14 @@ internal fun CanvasSettingsButton(editor: InfiniteEditor, fullscreen: Boolean, o
 @Composable
 private fun CanvasHome(editor: InfiniteEditor, fullscreen: Boolean, onToggleFullscreen: () -> Unit, go: (CanvasPage) -> Unit) {
     PanelCard {
+        PanelCaption(stringResource(R.string.pref_drawing_input))
+        PanelSwitch(
+            stringResource(R.string.pref_draw_stylus_only),
+            checked = !editor.fingerDraws,
+        ) { stylusOnly -> editor.updateFingerDraws(!stylusOnly) }
+    }
+    Spacer(Modifier.height(10.dp))
+    PanelCard {
         PanelCaption(stringResource(R.string.title_zoom))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ZoomStepper(

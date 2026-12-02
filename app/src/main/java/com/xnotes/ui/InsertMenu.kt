@@ -32,17 +32,31 @@ class InsertRow(val icon: ImageVector, val label: String, val more: Boolean = fa
 internal fun InsertButton(
     owner: AudioHost,
     imageRows: List<InsertRow>,
+    fileRows: List<InsertRow> = emptyList(),
+    onMathTools: () -> Unit = {},
+    onInsertText: (String) -> Unit,
     onAudioFromFile: () -> Unit,
     onRecord: () -> Unit,
     popups: @Composable () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var textComposerOpen by remember { mutableStateOf(false) }
     val recording = AudioRecording.session
     Box {
         ToolbarIcon(XnotesIcons.paperclip, stringResource(R.string.insert), active = expanded) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             MenuCaption(stringResource(R.string.insert_group_image))
             for (row in imageRows) InsertMenuRow(row.icon, row.label, row.more) { expanded = false; row.onPick() }
+            MenuDivider()
+            MenuCaption(stringResource(R.string.insert_group_text_files))
+            InsertMenuRow(XnotesIcons.text, stringResource(R.string.insert_text)) {
+                expanded = false
+                textComposerOpen = true
+            }
+            for (row in fileRows) InsertMenuRow(row.icon, row.label, row.more) { expanded = false; row.onPick() }
+            MenuDivider()
+            MenuCaption("Math")
+            InsertMenuRow(XnotesIcons.mathTools, "Math tools") { expanded = false; onMathTools() }
             MenuDivider()
             MenuCaption(stringResource(R.string.insert_group_audio))
             // One recording at a time, so while one runs, here or in the other pane, this says where.
@@ -59,6 +73,13 @@ internal fun InsertButton(
             InsertMenuRow(XnotesIcons.music, stringResource(R.string.audio_from_file)) { expanded = false; onAudioFromFile() }
         }
         popups()
+        if (textComposerOpen) LongTextComposerDialog(
+            onDismiss = { textComposerOpen = false },
+            onInsert = { text ->
+                textComposerOpen = false
+                onInsertText(text)
+            },
+        )
     }
     val playback = AudioPlayback.session
     when {

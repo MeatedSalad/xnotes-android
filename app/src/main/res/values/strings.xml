@@ -251,7 +251,7 @@
     <string name="shape_callout_thought">Thought bubble</string>
     <string name="shape_callout_line">Line callout</string>
     <string name="shape_burst">Burst</string>
-    <string name="shape_page_solids_math">3D &amp; math</string>
+    <string name="shape_page_solids_math">3D solids</string>
     <string name="shape_solid_cube">Cube</string>
     <string name="shape_solid_cylinder">Cylinder</string>
     <string name="shape_solid_cone">Cone</string>
@@ -345,6 +345,10 @@
     <string name="insert_image">Insert image</string>
     <string name="insert_group_image">Image</string>
     <string name="insert_group_audio">Audio</string>
+    <string name="insert_group_text_files">Text &amp; files</string>
+    <string name="insert_text">Add text</string>
+    <string name="long_text_title">Add text</string>
+    <string name="long_text_hint">Write or paste your text</string>
     <string name="audio_from_file">Audio from file…</string>
     <string name="err_audio_too_big">This audio file is too large to attach.</string>
     <string name="err_audio_unplayable">This audio file cannot be played on this device.</string>
@@ -424,6 +428,9 @@
     <string name="pref_start_fullscreen">Start in fullscreen</string>
     <string name="pref_input">Input</string>
     <string name="pref_finger_draws">Draw with finger (off = finger pans)</string>
+    <string name="pref_drawing_input">Drawing input</string>
+    <string name="pref_draw_finger_and_stylus">Finger + stylus</string>
+    <string name="pref_draw_stylus_only">Stylus only</string>
     <string name="pref_zoom_lock_pan">Panning while zoom is locked</string>
     <string name="pan_single">Single-finger pan</string>
     <string name="pan_two">Two-finger pan</string>
@@ -683,6 +690,8 @@
     <string name="err_read_image">Could not read the image.</string>
     <string name="err_read_file">Could not read the file.</string>
     <string name="err_insert_pdf">Could not insert that PDF.</string>
+    <string name="err_insert_pptx">Could not insert that presentation.</string>
+    <string name="inserted_pptx_slides">Inserted %1$d slides. Each can be moved and annotated.</string>
     <string name="err_open_second">Could not open the second note.</string>
     <string name="share_named">Share %1$s</string>
     <string name="err_share_note">Could not share the note.</string>
@@ -813,6 +822,11 @@
     <string name="back_save_as">Save as</string>
     <string name="add_page">Add page</string>
     <string name="insert_pdf">Insert PDF</string>
+    <string name="insert_pdf_pages">Insert PDF pages</string>
+    <string name="insert_pptx_slides">Insert PowerPoint slides</string>
+    <string name="importing_powerpoint">Importing presentation</string>
+    <string name="pptx_import_start">Preparing slides…</string>
+    <string name="pptx_import_progress">Importing slide %1$d of %2$d…</string>
     <string name="erase_page">Erase page</string>
     <string name="share_ellipsis">Share…</string>
     <string name="save_as_ellipsis">Save as…</string>

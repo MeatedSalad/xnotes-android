@@ -68,6 +68,7 @@ import com.xnotes.core.vector.VectorMesher
 import com.xnotes.gl.CanvasScene
 import com.xnotes.gl.InfiniteCanvasView
 import com.xnotes.ui.theme.Palette
+import kotlinx.coroutines.ensureActive
 
 /**
  * The infinite canvas's orchestrator, mirroring [Editor]'s role for the paged notebook: it owns the
@@ -172,6 +173,13 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     /** Zoom lock: pinch and the zoom buttons stop changing the zoom, as in the paged editor. */
     var zoomLocked by mutableStateOf(false)
         private set
+
+    /** Live finger-versus-stylus input mode, mirrored from the app's device-wide preference. */
+    var fingerDraws by mutableStateOf(true)
+        private set
+
+    /** The owning paged editor persists changes made from the canvas gear. */
+    var onFingerDrawsChanged: ((Boolean) -> Unit)? = null
 
     var title by mutableStateOf("Untitled")
         private set
@@ -1688,6 +1696,164 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         refresh()
     }
 
+    /** Add editable long text to the canvas as an invisible, resizable label carrier. */
+    fun insertLongText(text: String) {
+        if (text.isBlank()) return
+        commitText()
+        val visible = viewport.visibleContentRect()
+        val centre = viewport.centerContent
+        val width = (visible.w * 0.72).coerceAtLeast(300.0)
+        val label = ShapeLabel(
+            text,
+            TextStyle(inkColor, textPointSize, textFace),
+            textMeasurer,
+        )
+        val height = label.height(width).coerceAtLeast(label.lineHeight)
+        val item = ShapeItem(
+            shape = com.xnotes.core.shapes.ShapeKind.RECTANGLE,
+            start = Pt(centre.x - width / 2.0, centre.y - height / 2.0),
+            end = Pt(centre.x + width / 2.0, centre.y + height / 2.0),
+            strokeRgba = inkColor.withAlpha(0),
+            strokeWidth = 0.0,
+        ).also { it.label = label }
+        commitItem(item)
+        selection.select(listOf(item))
+        refresh()
+        publishOverlay()
+    }
+
+    /** Import a PDF onto the infinite canvas as a lightweight, undoable grid of slide/page images. */
+    suspend fun insertPdf(uri: String) {
+        val dir = imageDir ?: return
+        val rendered = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val staged = java.io.File.createTempFile("pdf-import-", ".pdf", dir)
+                val outputs = mutableListOf<Triple<java.io.File, Int, Int>>()
+                var source: com.xnotes.platform.PdfSource? = null
+                try {
+                    val copied = appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { input ->
+                        staged.outputStream().use { output -> input.copyTo(output) }
+                    } != null
+                    if (!copied) throw java.io.IOException("Cannot read PDF")
+                    val pdf = com.xnotes.platform.PdfSource.create(staged)
+                        ?: throw java.io.IOException("Cannot open PDF")
+                    source = pdf
+                    for (page in 0 until pdf.pageCount) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val (wPt, hPt) = pdf.pageSizePoints(page) ?: continue
+                        if (wPt <= 0f || hPt <= 0f) continue
+                        val scale = 2048.0 / maxOf(wPt, hPt)
+                        val width = (wPt * scale).toInt().coerceAtLeast(1)
+                        val height = (hPt * scale).toInt().coerceAtLeast(1)
+                        val surface = pdf.renderPage(page, width, height)
+                            ?: throw java.io.IOException("Cannot render PDF page")
+                        val file = java.io.File.createTempFile("pdf-page-", ".png", dir)
+                        try {
+                            java.io.FileOutputStream(file).use { output ->
+                                if (!surface.bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) {
+                                    throw java.io.IOException("Cannot save rendered page")
+                                }
+                            }
+                        } catch (failure: Throwable) {
+                            file.delete()
+                            throw failure
+                        } finally {
+                            surface.recycle()
+                        }
+                        outputs += Triple(file, width, height)
+                    }
+                    if (outputs.isEmpty()) throw java.io.IOException("PDF has no renderable pages")
+                    outputs
+                } catch (failure: Throwable) {
+                    outputs.forEach { it.first.delete() }
+                    throw failure
+                } finally {
+                    source?.close()
+                    staged.delete()
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            onMessage?.invoke(appContext.getString(R.string.err_insert_pdf), null)
+            return
+        }
+
+        val visible = viewport.visibleContentRect()
+        val centre = viewport.centerContent
+        val columns = minOf(2, rendered.size)
+        val rows = (rendered.size + columns - 1) / columns
+        val gap = 36.0 / viewport.zoom.coerceAtLeast(0.1)
+        val ratios = rendered.map { (_, width, height) -> height.toDouble() / width }
+        val preferredTileWidth = visible.w * (if (columns == 1) 0.72 else 0.43)
+        val heightFitWidth = visible.h * 0.78 / (ratios.maxOrNull() ?: 1.0)
+        val tileWidth = minOf(preferredTileWidth, heightFitWidth).coerceAtLeast(240.0)
+        val rowHeights = (0 until rows).map { row ->
+            (row * columns until minOf((row + 1) * columns, rendered.size)).maxOf { tileWidth * ratios[it] }
+        }
+        val totalHeight = rowHeights.sum() + gap * (rows - 1)
+        val items = rendered.mapIndexed { index, (file, width, height) ->
+            val row = index / columns
+            val column = index % columns
+            val rowWidth = columns * tileWidth + (columns - 1) * gap
+            val x = centre.x - rowWidth / 2.0 + column * (tileWidth + gap)
+            val y = centre.y - totalHeight / 2.0 + rowHeights.take(row).sum() + gap * row
+            val itemHeight = tileWidth * ratios[index]
+            ImageItem(
+                ImageData(file, width, height),
+                Rect(x, y + (rowHeights[row] - itemHeight) / 2.0, tileWidth, itemHeight),
+            )
+        }
+        document.addAll(items)
+        history.push(AddCanvasItems(document, items))
+        selection.select(listOf(items.first()))
+        markDirty()
+        refresh()
+        publishOverlay()
+    }
+
+    /** Import a local PowerPoint as a vertical run of individually movable, writable slides. */
+    suspend fun insertPptx(
+        uri: String,
+        webView: android.webkit.WebView,
+        onProgress: (completed: Int, total: Int) -> Unit,
+    ) {
+        val dir = imageDir ?: return
+        val rendered = try {
+            com.xnotes.platform.PptxSlideRenderer(appContext, webView).render(uri, dir, onProgress)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            val message = failure.message?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.err_insert_pptx)
+            onMessage?.invoke(message, null)
+            return
+        }
+
+        val visible = viewport.visibleContentRect()
+        val centre = viewport.centerContent
+        val ratios = rendered.map { it.height.toDouble() / it.width }
+        val maximumRatio = ratios.maxOrNull() ?: return
+        val tileWidth = minOf(visible.w * 0.78, visible.h * 0.76 / maximumRatio).coerceAtLeast(240.0)
+        val gap = 40.0 / viewport.zoom.coerceAtLeast(0.1)
+        var top = centre.y - tileWidth * ratios.first() / 2.0
+        val items = rendered.mapIndexed { index, slide ->
+            val height = tileWidth * ratios[index]
+            ImageItem(
+                ImageData(slide.file, slide.width, slide.height),
+                Rect(centre.x - tileWidth / 2.0, top, tileWidth, height),
+            ).also { top += height + gap }
+        }
+        if (items.isEmpty()) return
+        document.addAll(items)
+        history.push(AddCanvasItems(document, items))
+        selection.select(listOf(items.first()))
+        markDirty()
+        refresh()
+        publishOverlay()
+        onMessage?.invoke(appContext.getString(R.string.inserted_pptx_slides, items.size), null)
+    }
+
     /**
      * Insert an encoded image, centred on [atContent] or on the middle of the view. The bytes are
      * written to a file and the item keeps only that path, so a canvas full of photographs never
@@ -2121,10 +2287,19 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
 
     /** Adopt the app's pen preferences, so the canvas and the paged note behave the same. */
     fun applyInputPrefs(fingerDraws: Boolean, penButtonTool: Tool?, zoomLockPan: String, detectShapes: Boolean) {
+        this.fingerDraws = fingerDraws
         interaction.fingerDraws = fingerDraws
         interaction.penButtonTool = penButtonTool
         interaction.zoomLockPan = zoomLockPan
         this.detectShapes = detectShapes
+    }
+
+    fun updateFingerDraws(enabled: Boolean) {
+        if (fingerDraws == enabled) return
+        onFingerDrawsChanged?.invoke(enabled) ?: run {
+            fingerDraws = enabled
+            interaction.fingerDraws = enabled
+        }
     }
 
     fun toggleZoomLock() {

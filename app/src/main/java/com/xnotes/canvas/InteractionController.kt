@@ -3060,6 +3060,34 @@ class InteractionController(
         startEditing(item, pi, isNew = true, at = null)
     }
 
+    /** Add composed text as one wrapped, undoable text box at the visible page centre. */
+    fun insertLongText(text: String) {
+        if (readOnly || text.isBlank()) return
+        commitTextEdit()
+        flowText?.endSession()
+        val centre = state.viewportToContent(state.clearCenter())
+        val (pi, local) = state.pagePointAt(centre) ?: return
+        val page = state.document.pages.getOrNull(pi) ?: return
+        val defaults = boxDefaults
+        val width = (page.width * 0.72)
+            .coerceAtLeast(MIN_BOX_TEXT_WIDTH)
+            .coerceAtMost((page.width - TextItem.PAD_X * 2).coerceAtLeast(1.0))
+        val x = (local.x - width / 2.0).coerceIn(0.0, (page.width - width).coerceAtLeast(0.0))
+        val y = local.y.coerceIn(0.0, page.height)
+        val item = TextItem(Pt(x, y), width, text, defaults.color, defaults.sizePt, defaults.face, textMeasurer)
+        item.box = defaults.box
+
+        clearSelection()
+        page.items.add(item)
+        state.appendToCache(page, item)
+        history.push(AddItem(page, item))
+        state.document.dirty = true
+        setSelection(listOf(Selected(pi, item)))
+        refreshSelectionMenu()
+        onContentChanged()
+        requestRender()
+    }
+
     /**
      * Begin typing in [item]: the caret goes to content point [at], or to the end of the text. A
      * new box goes on its page now, so each stretch of typing in it is a step undo can take back.

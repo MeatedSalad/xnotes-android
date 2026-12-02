@@ -524,7 +524,8 @@ class CanvasView @JvmOverloads constructor(
                     r.clipRect(pr)
                     r.translate(pr.left, pr.top)
                     st.applyPageTransform(r, page)
-                    for ((k, item) in page.items.withIndex()) {
+                    for (k in page.items.indices) {
+                        val item = page.items[k]
                         if (item is Stroke && item.isHighlighterInk() && !st.isLiftedItem(item) &&
                             item.bounds().intersects(visLocal)
                         ) {

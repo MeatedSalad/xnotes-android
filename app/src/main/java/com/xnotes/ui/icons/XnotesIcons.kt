@@ -138,6 +138,8 @@ object XnotesIcons {
     val indentIncrease = icon("M21 12H11", "M21 18H11", "M21 6H11", "M3 8 7 12 3 16")
     val indentDecrease = icon("M21 12H11", "M21 18H11", "M21 6H11", "M7 8 3 12 7 16")
     val image = icon(rect(3.0, 3.0, 18.0, 18.0), circle(8.5, 8.5, 1.5), "M21 15l-5-5L5 21")
+    // A small function curve inside a frame: the school math tools entry.
+    val mathTools = icon(rect(3.0, 3.0, 18.0, 18.0), "M6 15l3-5 3 3 3-6", "M15 7h.01", "M6 18h12")
 
     // The Insert button (Feather "paperclip"), and its menu's sticker, microphone and music rows (Lucide).
     val paperclip = icon("M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48")

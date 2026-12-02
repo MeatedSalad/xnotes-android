@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <style>
+    html, body, #plot { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    body { -webkit-user-select: none; user-select: none; }
+    svg.function-plot { display: block; position: fixed; left: 0; top: 0; z-index: 0; overflow: visible; touch-action: none; }
+    .axis text { font-family: sans-serif; font-size: 11px; }
+    .axis path, .axis line { shape-rendering: geometricPrecision; }
+    .annotations text { display: none; }
+    .annotations path { stroke-dasharray: 3 5; }
+    .zoom-and-drag { cursor: grab; }
+  </style>
+  <script src="function-plot.js"></script>
+</head>
+<body>
+  <div id="plot"></div>
+  <script>
+    (() => {
+      const plot = document.getElementById('plot');
+      let chart = null;
+      let lastSpec = '';
+
+      function styleGraph(spec) {
+        const svg = plot.querySelector('svg.function-plot');
+        if (!svg) return null;
+        const denseOscillation = spec.functions.some((fn) => fn.expression && hasExponentialTrig(fn.expression));
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        // The WebView's percent-height body resolves to zero on some Android builds.
+        // Pin the sized SVG to the viewport so the parent cannot clip the plotted axes.
+        svg.style.position = 'fixed';
+        svg.style.left = '0';
+        svg.style.top = '0';
+        svg.style.zIndex = '0';
+        svg.querySelectorAll('.axis path, .axis line').forEach((el) => {
+          el.setAttribute('stroke', spec.axisColor);
+          el.setAttribute('opacity', '0.72');
+          el.setAttribute('fill', 'none');
+        });
+        // The library puts its zero axes in `.origin`; keep those as the visible
+        // coordinate axes and hide the plot-frame paths at the outer edges.
+        svg.querySelectorAll('.axis path').forEach((el) => el.setAttribute('display', 'none'));
+        svg.querySelectorAll('.origin').forEach((el) => {
+          el.setAttribute('stroke', spec.axisColor);
+          el.setAttribute('stroke-width', '1.8');
+          el.setAttribute('stroke-linecap', 'round');
+          el.setAttribute('opacity', '0.94');
+          el.setAttribute('fill', 'none');
+        });
+        svg.querySelectorAll('.axis text').forEach((el) => el.setAttribute('fill', spec.axisColor));
+        svg.querySelectorAll('.axis text').forEach((el) => {
+          el.setAttribute('font-size', '12');
+          el.setAttribute('font-family', 'sans-serif');
+        });
+        svg.querySelectorAll('.annotations path').forEach((el) => {
+          el.setAttribute('stroke', spec.axisColor);
+          el.setAttribute('opacity', '0.28');
+          el.setAttribute('fill', 'none');
+        });
+        svg.querySelectorAll('.annotations text').forEach((el) => el.setAttribute('display', 'none'));
+        svg.querySelectorAll('.line').forEach((el) => {
+          el.setAttribute('stroke-linecap', 'round');
+          el.setAttribute('stroke-linejoin', 'round');
+          el.setAttribute('vector-effect', 'non-scaling-stroke');
+          el.setAttribute('stroke-width', '2.1');
+          if (denseOscillation) {
+            // Multiple cycles per screen pixel become a translucent density band,
+            // instead of an opaque block that hides the curve's behavior.
+            el.setAttribute('opacity', '0.62');
+            el.setAttribute('stroke-width', '1.45');
+          }
+        });
+        return svg;
+      }
+
+      function splitAtAsymptotes(domain, asymptotes, width) {
+        const [minX, maxX] = domain;
+        const span = maxX - minX;
+        const gap = Math.min(span * 0.01, Math.max(1e-5, span * 3 / width));
+        const poles = asymptotes
+          .map((item) => item.x)
+          .filter((x) => Number.isFinite(x) && x > minX && x < maxX)
+          .sort((a, b) => a - b);
+        const ranges = [];
+        let start = minX;
+        for (const pole of poles) {
+          const end = pole - gap;
+          if (end > start) ranges.push([start, end]);
+          start = Math.max(start, pole + gap);
+        }
+        if (maxX > start) ranges.push([start, maxX]);
+        return ranges.length ? ranges : [[minX, maxX]];
+      }
+
+      function hasExponentialTrig(expression) {
+        return /\b(?:sin|cos|tan)\s*\([^)]*\bexp\s*\(/i.test(expression);
+      }
+
+      function samplingSettings(expression, domain, width) {
+        const baseSamples = Math.max(320, Math.min(2800, width * 2));
+        const hasTrig = /\b(?:sin|cos|tan)\s*\(/i.test(expression);
+        const hasExpPhase = hasExponentialTrig(expression);
+        if (hasExpPhase) {
+          // Resolve the shortest visible period of sin(exp(x)) with enough points
+          // for a clean line; switch to interval arithmetic only beyond this budget.
+          const span = domain[1] - domain[0];
+          const required = Math.ceil(span * Math.exp(Math.min(domain[1], 20)) * 10 / (2 * Math.PI));
+          if (required <= 24000) {
+            return { sampler: 'builtIn', graphType: 'polyline', nSamples: Math.max(baseSamples, required) };
+          }
+        }
+        const needsIntervals = hasTrig && (
+          /\b1\s*\/\s*x\b|\bx\s*\^\s*[2-9]/i.test(expression) || hasExpPhase
+        );
+        return {
+          sampler: needsIntervals ? 'interval' : 'builtIn',
+          graphType: needsIntervals ? 'interval' : 'polyline',
+          nSamples: baseSamples
+        };
+      }
+
+      window.renderGraph = (specJson) => {
+        const key = String(specJson);
+        if (key === lastSpec) return;
+        lastSpec = key;
+        let spec;
+        try {
+          spec = JSON.parse(key);
+          const width = Math.max(240, Math.floor(window.innerWidth));
+          const height = Math.max(135, Math.floor(window.innerHeight));
+          const data = spec.functions.flatMap((fn) => {
+            if (Array.isArray(fn.segments)) {
+              return fn.segments.map((points) => ({
+                label: fn.label,
+                points,
+                fnType: 'points',
+                graphType: 'polyline',
+                color: fn.color
+              }));
+            }
+            const poles = spec.asymptotes.filter((item) => item.function === fn.label);
+            const sampling = samplingSettings(fn.expression, spec.xDomain, width);
+            return splitAtAsymptotes(spec.xDomain, poles, width).map((range) => ({
+              label: fn.label,
+              fn: fn.expression,
+              range,
+              ...sampling,
+              color: fn.color
+            }));
+          });
+          const annotationXs = [...new Set(spec.asymptotes.map((item) => item.x))]
+            .filter((x) => Math.abs(x) > 1e-7)
+            .sort((a, b) => a - b);
+          const options = {
+            id: 'xnotes-function-plot',
+            target: plot,
+            width,
+            height,
+            xAxis: { domain: spec.xDomain },
+            yAxis: { domain: spec.yDomain },
+            grid: false,
+            disableZoom: false,
+            data,
+            annotations: annotationXs.map((x) => ({ x }))
+          };
+          if (chart) {
+            chart.options = options;
+            chart.build();
+          } else {
+            chart = functionPlot(options);
+          }
+          chart.draw();
+          const svg = styleGraph(spec);
+          if (!svg) throw new Error('Graph did not render');
+        } catch (error) {
+          window.NativeGraph.onError(key, String(error && error.message || error));
+        }
+      };
+
+      window.exportGraphSvg = () => {
+        const svg = plot.querySelector('svg.function-plot');
+        if (!svg) return null;
+        const clone = svg.cloneNode(true);
+        clone.querySelectorAll('.zoom-and-drag, .top-right-legend, .annotations text').forEach((el) => el.remove());
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.setAttribute('width', '720');
+        clone.setAttribute('height', '480');
+        clone.setAttribute('viewBox', `0 0 ${svg.getAttribute('width')} ${svg.getAttribute('height')}`);
+        clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        return clone.outerHTML;
+      };
+
+      window.addEventListener('resize', () => {
+        if (lastSpec) {
+          const spec = lastSpec;
+          lastSpec = '';
+          window.renderGraph(spec);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -99,13 +99,11 @@ class SolidMathKindsTest {
         }
     }
 
-    @Test fun theMergedPageHoldsBothFamiliesInOrder() {
+    @Test fun thePickerOffersCommonSolidsAndRetainsLegacyShapeKeys() {
         val keys = ShapePresets.solidsMath.presets.map { it.key }
-        assertEquals(19, keys.size)
-        assertEquals("solid_cube", keys.first())
-        assertEquals("solid_hemisphere", keys[9])
-        assertEquals("math_axes_2d", keys[10])
-        assertEquals("math_round_bracket", keys.last())
-        assertEquals(ShapePresets.solidsMath, ShapePresets.pages[3])
+        assertEquals(listOf("solid_cube", "solid_cylinder", "solid_cone", "solid_sphere", "solid_pyramid", "solid_tetrahedron"), keys)
+        assertEquals(ShapePresets.solidsMath, ShapePresets.pages[1])
+        assertEquals(SolidMathKinds.AXES_2D, ShapePresets.byKey("math_axes_2d")!!.kind)
+        assertEquals(SolidMathKinds.HEMISPHERE, ShapePresets.byKey("solid_hemisphere")!!.kind)
     }
 }

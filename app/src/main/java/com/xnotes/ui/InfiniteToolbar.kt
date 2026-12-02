@@ -55,6 +55,8 @@ fun InfiniteToolbar(
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
+    onInsertPdf: () -> Unit = {},
+    onInsertPptx: () -> Unit = {},
 ) {
     // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
     // a pen on either canvas rather than like a generic glyph.
@@ -77,6 +79,7 @@ fun InfiniteToolbar(
     var penOpen by remember { mutableStateOf<Tool?>(null) }
     var selectOpen by remember { mutableStateOf(false) }
     var tapeOpen by remember { mutableStateOf(false) }
+    var mathToolsOpen by remember { mutableStateOf(false) }
     // Which swatch has the colour picker open, as on the paged bar: tapping the armed swatch again
     // opens it, so the five colours are both the ink and the way to change it.
     var switcherIndex by remember { mutableStateOf<Int?>(null) }
@@ -147,8 +150,20 @@ fun InfiniteToolbar(
                             InsertRow(XnotesIcons.image, stringResource(R.string.insert_image_ellipsis)) { onInsertImage() },
                             InsertRow(XnotesIcons.camera, stringResource(R.string.take_photo)) { onTakePhoto() },
                         ),
+                        fileRows = listOf(
+                            InsertRow(XnotesIcons.importDoc, stringResource(R.string.insert_pdf_pages)) { onInsertPdf() },
+                            InsertRow(XnotesIcons.importDoc, stringResource(R.string.insert_pptx_slides)) { onInsertPptx() },
+                        ),
+                        onInsertText = editor::insertLongText,
+                        onMathTools = { mathToolsOpen = true },
                         onAudioFromFile = onInsertAudio,
                         onRecord = onRecordAudio,
+                        popups = {
+                            if (mathToolsOpen) MathToolsDialog(
+                                onDismiss = { mathToolsOpen = false },
+                                onInsertGraph = { bytes -> editor.insertImage(bytes) },
+                            )
+                        },
                     )
 
                     ToolbarItem.COLORS ->

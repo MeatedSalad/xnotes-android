@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src blob:; connect-src 'none';">
+  <title>PowerPoint slide import</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #fff; }
+    body { display: flex; align-items: center; justify-content: center; }
+    #slide-root { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #slide-root > * { margin: 0 !important; box-shadow: none !important; }
+  </style>
+</head>
+<body>
+  <div id="slide-root"></div>
+  <script type="module" src="./pptx-import.js"></script>
+</body>
+</html>

@@ -61,11 +61,11 @@ class FlowchartKindsTest {
         assertEquals(Flip.Y, ShapePresets.byKey("triangle")!!.dragFlips)
     }
 
-    @Test fun theFlowchartPageHasTwentyFourChips() {
+    @Test fun theFlowchartCatalogRetainsItsTwentyFourKinds() {
         val keys = ShapePresets.flowchart.presets.map { it.key }
         assertEquals(24, keys.size)
         assertEquals(listOf("flow_process", "flow_alt_process", "flow_decision", "flow_data", "flow_terminator", "flow_preparation"), keys.take(6))
         assertEquals(ShapeKind.CIRCLE, ShapePresets.byKey("flow_connector")!!.kind)
-        assertEquals("the second page", ShapePresets.flowchart, ShapePresets.pages[1])
+        assertFalse("the compact picker omits the specialist flowchart catalog", ShapePresets.pages.contains(ShapePresets.flowchart))
     }
 }

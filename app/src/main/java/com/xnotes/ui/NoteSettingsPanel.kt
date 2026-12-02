@@ -133,6 +133,14 @@ private fun NotePanel(editor: Editor, fullscreen: Boolean, onToggleFullscreen: (
 @Composable
 private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFullscreen: () -> Unit, go: (NotePage) -> Unit, close: () -> Unit) {
     val vs = editor.viewSettings
+    PanelCard {
+        PanelCaption(stringResource(R.string.pref_drawing_input))
+        PanelSwitch(
+            stringResource(R.string.pref_draw_stylus_only),
+            checked = !editor.preferences.fingerDraws,
+        ) { stylusOnly -> editor.applyPreferences(editor.preferences.copy(fingerDraws = !stylusOnly)) }
+    }
+    Spacer(Modifier.height(10.dp))
     PageCard(editor)
     Spacer(Modifier.height(10.dp))
     PanelCard {

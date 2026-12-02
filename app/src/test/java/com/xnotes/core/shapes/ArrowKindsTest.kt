@@ -5,6 +5,7 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.model.ShapeItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -166,11 +167,12 @@ class ArrowKindsTest {
         assertEquals(listOf(PathRole.OUTLINE, PathRole.STROKE_ONLY), g.paths.map { it.role })
     }
 
-    @Test fun theArrowsPageHasTwentyFourChips() {
+    @Test fun theArrowCatalogRetainsItsTwentyFourKinds() {
         val keys = ShapePresets.arrows.presets.map { it.key }
         assertEquals(24, keys.size)
         assertEquals("arrow_right", keys.first())
         assertEquals("burst", keys.last())
-        assertEquals("the third page", ShapePresets.arrows, ShapePresets.pages[2])
+        assertFalse("the compact picker omits the specialist arrow catalog", ShapePresets.pages.contains(ShapePresets.arrows))
+        assertEquals(ShapePresets.arrows.presets.first(), ShapePresets.byKey("arrow_right"))
     }
 }

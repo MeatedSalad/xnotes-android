@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <link rel="stylesheet" href="mathlive-fonts.css">
+  <link rel="stylesheet" href="mathlive-static.css">
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    body { -webkit-user-select: none; user-select: none; }
+    #viewport { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; overflow-x: auto; overflow-y: hidden; display: flex; align-items: center; }
+    math-field {
+      display: block;
+      width: max-content;
+      min-width: 100%;
+      min-height: 36px;
+      padding: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--xnotes-text, #f3eff5);
+      font-size: 24px;
+      --caret-color: var(--xnotes-accent, #ffadc5);
+      --selection-background-color: color-mix(in srgb, var(--xnotes-accent, #ffadc5) 25%, transparent);
+      --smart-fence-color: var(--xnotes-accent, #ffadc5);
+    }
+    math-field::part(container) { min-height: 36px; padding: 0; border: 0; background: transparent; }
+    math-field::part(content) { padding: 0; }
+    math-field::part(virtual-keyboard-toggle) { display: none; }
+  </style>
+  <script src="mathlive.min.js"></script>
+</head>
+<body>
+  <div id="viewport"><math-field id="formula" smart-fence math-virtual-keyboard-policy="manual"></math-field></div>
+  <script>
+    (() => {
+      const field = document.getElementById('formula');
+      const viewport = document.getElementById('viewport');
+      let suppressInput = false;
+      let hasFocusedField = false;
+
+      function sizeEditorViewport() {
+        const height = Math.max(1, window.innerHeight || 48);
+        const width = Math.max(1, window.innerWidth || 1);
+        document.documentElement.style.height = `${height}px`;
+        document.body.style.height = `${height}px`;
+        viewport.style.width = `${width}px`;
+        viewport.style.height = `${height}px`;
+      }
+
+      sizeEditorViewport();
+      window.addEventListener('resize', sizeEditorViewport);
+
+      function ensureFocus() {
+        if (hasFocusedField) return;
+        hasFocusedField = true;
+        field.focus();
+      }
+
+      function publish() {
+        if (suppressInput) return;
+        try { NativeMathLive.onValue(field.getValue('ascii-math')); } catch (_) { }
+      }
+
+      field.addEventListener('input', publish);
+      field.addEventListener('focusin', () => {
+        hasFocusedField = true;
+        NativeMathLive.onFocus();
+      });
+      field.addEventListener('keydown', (event) => event.preventDefault(), { capture: true });
+      field.addEventListener('contextmenu', (event) => event.preventDefault());
+
+      function insert(latex) {
+        ensureFocus();
+        field.insert(latex, { selectionMode: 'placeholder' });
+      }
+
+      function wrapSelectionOrPreviousGroup(template) {
+        ensureFocus();
+        if (field.selectionIsCollapsed && field.position > 0) field.executeCommand('select-group');
+        if (field.selectionIsCollapsed && field.position === 0) insert(template.replace('#@', '#?'));
+        else insert(template);
+      }
+
+      window.XNotesMathLive = {
+        setLatex(value) {
+          if (field.value === value) return;
+          suppressInput = true;
+          field.value = value || '';
+          requestAnimationFrame(() => { suppressInput = false; });
+        },
+        setColors(text, accent) {
+          field.style.setProperty('--xnotes-text', text);
+          field.style.setProperty('--xnotes-accent', accent);
+        },
+        press(action, value) {
+          ensureFocus();
+          switch (action) {
+            case 'clear': field.executeCommand('select-all'); field.executeCommand('delete-backward'); break;
+            case 'delete': field.executeCommand('delete-backward'); break;
+            case 'left': field.executeCommand('move-to-previous-char'); break;
+            case 'right': field.executeCommand('move-to-next-char'); break;
+            case 'up': field.executeCommand('move-up'); break;
+            case 'down': field.executeCommand('move-down'); break;
+            case 'next': field.executeCommand('move-to-next-placeholder'); break;
+            case 'fraction': wrapSelectionOrPreviousGroup('\\frac{#@}{#?}'); break;
+            case 'power': wrapSelectionOrPreviousGroup('#@^{#?}'); break;
+            case 'square': wrapSelectionOrPreviousGroup('#@^{2}'); break;
+            case 'cube': wrapSelectionOrPreviousGroup('#@^{3}'); break;
+            case 'sqrt': insert('\\sqrt{#?}'); break;
+            case 'root': insert('\\sqrt[#?]{#?}'); break;
+            case 'reciprocal': wrapSelectionOrPreviousGroup('\\frac{1}{#@}'); break;
+            case 'insert': insert(value); break;
+          }
+        }
+      };
+
+      NativeMathLive.onReady();
+    })();
+  </script>
+</body>
+</html>
