@@ -1951,7 +1951,9 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val ratios = rendered.map { it.height.toDouble() / it.width }
         if (ratios.isEmpty()) return
         val gap = 36.0 / viewport.zoom.coerceAtLeast(0.1)
-        val preferredTileWidth = visible.w * 0.43
+        // A modest starting width leaves room for the user to widen the selected deck into
+        // two or three columns without first zooming the canvas out.
+        val preferredTileWidth = visible.w * 0.30
         val heightFitWidth = visible.h * 0.78 / (ratios.maxOrNull() ?: 1.0)
         val tileWidth = minOf(preferredTileWidth, heightFitWidth).coerceAtLeast(240.0)
         val initialLayout = PptxGridLayout.fixed(ratios, columns = 1, tileWidth = tileWidth, gap = gap, center = centre)
