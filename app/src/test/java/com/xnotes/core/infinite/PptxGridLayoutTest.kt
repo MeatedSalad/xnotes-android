@@ -8,16 +8,19 @@ import org.junit.Test
 class PptxGridLayoutTest {
     private val ratios = List(8) { 0.5625 }
 
-    @Test fun wideningTheDeckAddsColumnsWithoutStretchingSlides() {
-        val one = PptxGridLayout.responsive(ratios, containerWidth = 100.0, baseTileWidth = 100.0, gap = 10.0, center = Pt.ZERO)!!
-        val two = PptxGridLayout.responsive(ratios, containerWidth = 210.0, baseTileWidth = 100.0, gap = 10.0, center = Pt.ZERO)!!
-        val three = PptxGridLayout.responsive(ratios, containerWidth = 320.0, baseTileWidth = 100.0, gap = 10.0, center = Pt.ZERO)!!
+    @Test fun chosenColumnCountIsAppliedExactlyAndPreservesSlideRatios() {
+        for (columns in 1..ratios.size) {
+            val layout = PptxGridLayout.fixed(
+                heightToWidth = ratios,
+                columns = columns,
+                tileWidth = 100.0,
+                gap = 10.0,
+                center = Pt.ZERO,
+            )!!
 
-        assertEquals(1, one.columns)
-        assertEquals(2, two.columns)
-        assertEquals(3, three.columns)
-        for (grid in listOf(one, two, three)) {
-            grid.rects.forEach { rect -> assertEquals(0.5625, rect.h / rect.w, 1e-9) }
+            assertEquals(columns, layout.columns)
+            assertEquals(columns, PptxGridLayout.columnsIn(layout.rects))
+            layout.rects.forEach { rect -> assertEquals(0.5625, rect.h / rect.w, 1e-9) }
         }
     }
 
@@ -31,5 +34,16 @@ class PptxGridLayoutTest {
         val top = grid.rects.minOf { it.y }
         val bottom = grid.rects.maxOf { it.bottom }
         assertEquals(400.0, (top + bottom) / 2.0, 1e-9)
+    }
+
+    @Test fun columnsKeepEachSlidesPositionAndAspectRatio() {
+        val ratios = listOf(0.5, 0.75, 1.0, 0.25)
+        val layout = PptxGridLayout.fixed(ratios, columns = 2, tileWidth = 120.0, gap = 16.0, center = Pt.ZERO)!!
+
+        assertEquals(2, layout.columns)
+        assertEquals(ratios.size, layout.rects.size)
+        layout.rects.forEachIndexed { index, rect -> assertEquals(ratios[index], rect.h / rect.w, 1e-9) }
+        assertEquals(layout.rects[0].centerY, layout.rects[1].centerY, 1e-9)
+        assertEquals(layout.rects[2].centerY, layout.rects[3].centerY, 1e-9)
     }
 }

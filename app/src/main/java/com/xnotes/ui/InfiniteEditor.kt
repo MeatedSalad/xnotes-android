@@ -35,6 +35,7 @@ import com.xnotes.core.infinite.OnCanvas
 import com.xnotes.core.infinite.PptxGridLayout
 import com.xnotes.core.infinite.OverlayTessellator
 import com.xnotes.core.infinite.ReplaceCanvasItems
+import com.xnotes.core.infinite.SetCanvasItemRects
 import com.xnotes.core.infinite.StrokeTessellator
 import com.xnotes.core.infinite.EraseSession
 import com.xnotes.core.infinite.InfiniteDocument
@@ -133,7 +134,6 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         selection = { selection },
         itemsIn = { rect -> document.itemsIn(rect) },
         onSelectionChanged = { publishOverlay() },
-        onResponsiveResize = { reflowResponsivePptxDeck(it) },
         onCommitSelection = { commitSelection(it) },
         onLiftSelection = { items, at -> scene.setLift(items, at) },
         devicePxPerDp = { devicePxPerDp },
@@ -247,6 +247,13 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     /** True while anything is selected, so the chrome can offer the actions that need one. */
     var hasSelection by mutableStateOf(false)
         private set
+
+    /** A selected PPTX deck exposes a lightweight, explicit column control in the toolbar. */
+    var pptxDeckSlideCount by mutableStateOf<Int?>(null)
+        private set
+    var pptxDeckColumns by mutableStateOf<Int?>(null)
+        private set
+    private var cachedPptxSelection: List<CanvasItem>? = null
 
     /** The GL-side mirror of the document. Fed by [modelListener]; never reads the model itself. */
     private val scene = CanvasScene()
@@ -544,6 +551,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
 
     /** Re-anchor the floating menu over the settled selection, or take it away. */
     private fun refreshSelectionMenu() {
+        refreshPptxSelectionState()
         val box = selection.box
         if (box == null || interaction.mode != CanvasPointerMode.IDLE) {
             selectionMenuRect = null
@@ -555,6 +563,68 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         // stays put, so the fallback placement below the selection is unchanged.
         val clearance = OverlayTessellator.GRIP_ARM_PX + OverlayTessellator.GRIP_PX / 2.0
         selectionMenuRect = Rect(bounds.x, bounds.y - clearance, bounds.w, bounds.h + clearance)
+    }
+
+    /** Cache by the selection list identity so a deck does not get re-scanned during every drag frame. */
+    private fun refreshPptxSelectionState(force: Boolean = false) {
+        val selected = selection.items
+        if (!force && selected === cachedPptxSelection) return
+        cachedPptxSelection = selected
+        val deck = selectedPptxDeckItems()
+        pptxDeckSlideCount = deck?.size
+        pptxDeckColumns = deck?.let { PptxGridLayout.columnsIn(it.map(ImageItem::rect)) }
+    }
+
+    private fun selectedPptxDeckItems(): List<ImageItem>? {
+        val selected = selection.items
+        if (selected.size < 2) return null
+        val selectedSlides = selected.map { it as? ImageItem ?: return null }
+        val group = selectedSlides.first().group ?: return null
+        if (selectedSlides.any { !it.gridManaged || it.group != group }) return null
+
+        // Selection group expansion puts the tapped slide first. Read the deck from document order
+        // so choosing columns never changes the presentation's slide sequence.
+        val members = document.items.filter { it.group == group }
+        if (members.size != selectedSlides.size || members.any { it !is ImageItem }) return null
+        val slides = members.map { it as ImageItem }
+        if (!selectedSlides.containsAll(slides) || slides.any {
+                !it.gridManaged || it.group != group || it.orientation != 0 || it.angle != 0.0 ||
+                    it.flip != com.xnotes.core.geometry.Flip.NONE || it.part != null
+            }
+        ) return null
+        return slides
+    }
+
+    override fun selectedPptxDeckSlideCount(): Int? = selectedPptxDeckItems()?.size
+
+    override fun selectedPptxDeckColumns(): Int? = selectedPptxDeckItems()?.let {
+        PptxGridLayout.columnsIn(it.map(ImageItem::rect))
+    }
+
+    /** Apply an explicit column count once; there is no resize-driven layout work. */
+    override fun setSelectedPptxDeckColumns(columns: Int) {
+        val slides = selectedPptxDeckItems() ?: return
+        if (columns !in 1..slides.size) return
+        val bounds = slides.map { it.rect }.reduce { a, b -> a.union(b) }
+        val tileWidth = slides.map { it.rect.w }.average()
+        val ratios = slides.map { it.image.height.toDouble() / it.image.width }
+        val layout = PptxGridLayout.fixed(
+            heightToWidth = ratios,
+            columns = columns,
+            tileWidth = tileWidth,
+            gap = 36.0 / viewport.zoom.coerceAtLeast(0.1),
+            center = bounds.center,
+        ) ?: return
+        val before = slides.map { it.rect }
+        if (before == layout.rects) return
+        slides.forEachIndexed { index, slide -> slide.rect = layout.rects[index] }
+        document.itemsChanged(slides)
+        history.push(SetCanvasItemRects(document, slides, before, layout.rects))
+        selection.refreshBox()
+        refreshPptxSelectionState(force = true)
+        markDirty()
+        refresh()
+        publishOverlay()
     }
 
     override fun dismissSelectionMenu() {
@@ -787,6 +857,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     override fun groupSelection() {
         if (!canGroupSelection()) return
         history.push(com.xnotes.core.history.Regroup(selection.items, com.xnotes.core.model.Groups.nextId(document.items)).also { it.redo() })
+        refreshPptxSelectionState(force = true)
         markDirty()
         refresh()
         publishOverlay()
@@ -796,6 +867,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val grouped = selection.items.filter { it.group != null }
         if (grouped.isEmpty()) return
         history.push(com.xnotes.core.history.Regroup(grouped, null).also { it.redo() })
+        refreshPptxSelectionState(force = true)
         markDirty()
         refresh()
         publishOverlay()
@@ -1719,6 +1791,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     private fun commitSelection(command: com.xnotes.core.history.Command?) {
         if (command == null) return
         history.push(command)
+        refreshPptxSelectionState(force = true)
         markDirty()
         refresh()
         maybeSwitchBackAfterSelect()
@@ -1895,40 +1968,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         publishOverlay()
     }
 
-    /** Reflow a complete responsive slide group to the width just chosen with its resize handle. */
-    private fun reflowResponsivePptxDeck(selected: CanvasSelection) {
-        val box = selected.box ?: return
-        if (kotlin.math.abs(box.angle) > 1e-8) return
-        val slides = selected.items.filterIsInstance<ImageItem>()
-        if (slides.size < 2 || slides.size != selected.items.size) return
-        val group = slides.first().group ?: return
-        val deckSlides = document.items.filterIsInstance<ImageItem>().filter { it.gridManaged && it.group == group }
-        if (deckSlides.size != slides.size || !slides.containsAll(deckSlides)) return
-        if (slides.any {
-                !it.gridManaged || it.group != group || it.orientation != 0 || it.angle != 0.0 ||
-                    it.flip != com.xnotes.core.geometry.Flip.NONE || it.part != null
-            }
-        ) return
-
-        val horizontalScale = selected.horizontalScaleFromStart()
-        if (!horizontalScale.isFinite() || horizontalScale <= 0.0 || kotlin.math.abs(horizontalScale - 1.0) < 1e-5) return
-        val baseTileWidth = slides.first().rect.w / horizontalScale
-        val ratios = slides.map { it.image.height.toDouble() / it.image.width }
-        val layout = PptxGridLayout.responsive(
-            heightToWidth = ratios,
-            containerWidth = box.halfW * 2.0,
-            baseTileWidth = baseTileWidth,
-            gap = 36.0 / viewport.zoom.coerceAtLeast(0.1),
-            center = box.center,
-        ) ?: return
-        if (slides.indices.all { slides[it].rect == layout.rects[it] }) return
-
-        slides.forEachIndexed { index, slide -> slide.rect = layout.rects[index] }
-        document.itemsChanged(slides)
-        selected.refreshBox()
-    }
-
-    /** Import a local PowerPoint as a responsive group that gains columns as it is widened. */
+    /** Import a local PowerPoint as a grouped deck whose columns the user controls explicitly. */
     suspend fun insertPptx(
         uri: String,
         webView: android.webkit.WebView,

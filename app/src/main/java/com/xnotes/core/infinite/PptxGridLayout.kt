@@ -2,9 +2,9 @@ package com.xnotes.core.infinite
 
 import com.xnotes.core.geometry.Pt
 import com.xnotes.core.geometry.Rect
-import kotlin.math.floor
+import kotlin.math.max
 
-/** A responsive arrangement for the rendered slides of one PowerPoint deck. */
+/** An explicit column arrangement for the rendered slides of one PowerPoint deck. */
 data class PptxGridLayout(val columns: Int, val rects: List<Rect>) {
     companion object {
         /** Arrange the slides at a chosen column count and tile width, preserving each slide ratio. */
@@ -42,24 +42,22 @@ data class PptxGridLayout(val columns: Int, val rects: List<Rect>) {
             return PptxGridLayout(columns, rects)
         }
 
-        /**
-         * Fill the resized deck width while preserving slide proportions. As the user widens the
-         * group, each slide grows until another column fits, then the deck wraps to that column count.
-         */
-        fun responsive(
-            heightToWidth: List<Double>,
-            containerWidth: Double,
-            baseTileWidth: Double,
-            gap: Double,
-            center: Pt,
-        ): PptxGridLayout? {
-            if (heightToWidth.isEmpty() || !containerWidth.isFinite() || containerWidth <= 0.0) return null
-            if (!baseTileWidth.isFinite() || baseTileWidth <= 0.0 || !gap.isFinite() || gap < 0.0) return null
-            val columns = floor((containerWidth + gap) / (baseTileWidth + gap))
-                .toInt()
-                .coerceIn(1, heightToWidth.size)
-            val tileWidth = ((containerWidth - gap * (columns - 1)) / columns).coerceAtLeast(1.0)
-            return fixed(heightToWidth, columns, tileWidth, gap, center)
+        /** Read the column count from an existing, upright deck layout. */
+        fun columnsIn(rects: List<Rect>): Int {
+            if (rects.isEmpty()) return 0
+            val widths = rects.map { it.w }.filter { it.isFinite() && it > 0.0 }.sorted()
+            val tolerance = max(1.0, (widths.getOrNull(widths.size / 2) ?: 1.0) * 0.05)
+            val xs = rects.map { it.x }.filter { it.isFinite() }.sorted()
+            if (xs.isEmpty()) return 0
+            var columns = 1
+            var columnX = xs.first()
+            for (x in xs.drop(1)) {
+                if (x - columnX > tolerance) {
+                    columns++
+                    columnX = x
+                }
+            }
+            return columns
         }
     }
 }

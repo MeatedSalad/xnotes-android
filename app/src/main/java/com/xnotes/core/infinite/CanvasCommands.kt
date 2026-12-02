@@ -1,7 +1,9 @@
 package com.xnotes.core.infinite
 
 import com.xnotes.core.history.Command
+import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.CanvasItem
+import com.xnotes.core.model.ImageItem
 
 /**
  * Undo commands for the flat, pageless canvas. The paged commands in `core.history` that only
@@ -103,6 +105,26 @@ class ReplaceCanvasItems(
 ) : Command {
     override fun redo() = doc.replaceAll(after)
     override fun undo() = doc.replaceAll(before)
+}
+
+/** Arrange a deck by columns; one command restores every slide's previous rectangle on undo. */
+class SetCanvasItemRects(
+    private val doc: InfiniteDocument,
+    private val items: List<ImageItem>,
+    private val before: List<Rect>,
+    private val after: List<Rect>,
+) : Command {
+    init {
+        require(items.size == before.size && items.size == after.size)
+    }
+
+    private fun apply(rects: List<Rect>) {
+        items.forEachIndexed { index, item -> item.rect = rects[index] }
+        doc.itemsChanged(items)
+    }
+
+    override fun redo() = apply(after)
+    override fun undo() = apply(before)
 }
 
 /** True when [a] and [b] hold the very same items in the very same order. */

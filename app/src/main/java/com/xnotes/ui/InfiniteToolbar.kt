@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,9 +81,13 @@ fun InfiniteToolbar(
     var selectOpen by remember { mutableStateOf(false) }
     var tapeOpen by remember { mutableStateOf(false) }
     var mathToolsOpen by remember { mutableStateOf(false) }
+    var pptxColumnsOpen by remember { mutableStateOf(false) }
     // Which swatch has the colour picker open, as on the paged bar: tapping the armed swatch again
     // opens it, so the five colours are both the ink and the way to change it.
     var switcherIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(editor.pptxDeckSlideCount) {
+        if (editor.pptxDeckSlideCount == null) pptxColumnsOpen = false
+    }
 
     // Pinned outside the scrolling strip, so closing a split pane is always one tap away.
     ToolbarFrame(
@@ -188,6 +193,23 @@ fun InfiniteToolbar(
             }
         }
         if (sections.isNotEmpty()) Separator()
+        editor.pptxDeckSlideCount?.let { slideCount ->
+            ToolbarIcon(
+                XnotesIcons.columns,
+                stringResource(R.string.pptx_columns_title),
+                active = true,
+                hint = stringResource(R.string.pptx_columns_count, editor.pptxDeckColumns ?: 1),
+            ) { pptxColumnsOpen = true }
+            if (pptxColumnsOpen) PptxColumnsDialog(
+                slideCount = slideCount,
+                initialColumns = editor.pptxDeckColumns ?: 1,
+                onDismiss = { pptxColumnsOpen = false },
+                onApply = { columns ->
+                    editor.setSelectedPptxDeckColumns(columns)
+                    pptxColumnsOpen = false
+                },
+            )
+        }
         CanvasSettingsButton(editor, fullscreen, onToggleFullscreen)
 
         if (!LocalBar.current.vertical) editor.renderFailure?.let {

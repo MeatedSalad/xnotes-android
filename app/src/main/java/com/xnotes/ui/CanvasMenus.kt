@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -177,6 +179,11 @@ interface SelectionMenuHost : SwatchHost {
 
     /** Put that picture in crop mode, the frame standing over it. */
     fun startCrop()
+
+    /** A selected imported presentation, if any, can be arranged with an explicit column count. */
+    fun selectedPptxDeckSlideCount(): Int? = null
+    fun selectedPptxDeckColumns(): Int? = null
+    fun setSelectedPptxDeckColumns(columns: Int) {}
 }
 
 /**
@@ -312,6 +319,61 @@ fun SelectionMenu(
                     AudioNameDialog(item.name, onConfirm = { renamingAudio = null; host.renameSelectedAudio(it) }) { renamingAudio = null }
                 }
             }
+        }
+    }
+}
+
+/** Choose a fixed number of columns for the selected presentation deck. */
+@Composable
+internal fun PptxColumnsDialog(
+    slideCount: Int,
+    initialColumns: Int,
+    onApply: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (slideCount < 2) return
+    var columns by remember(slideCount, initialColumns) {
+        mutableStateOf(initialColumns.coerceIn(1, slideCount))
+    }
+    SheetDialog(
+        title = stringResource(R.string.pptx_columns_title),
+        onDismiss = onDismiss,
+        text = stringResource(R.string.pptx_columns_description, slideCount),
+        foot = { ConfirmButtons(stringResource(R.string.apply), onDismiss) { onApply(columns) } },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { columns = (columns - 1).coerceAtLeast(1) }, enabled = columns > 1) {
+                    Icon(XnotesIcons.minus, contentDescription = stringResource(R.string.decrease))
+                }
+                Text(
+                    stringResource(R.string.pptx_columns_count, columns),
+                    color = LocalPalette.current.text.toComposeColor(),
+                    fontSize = 18.sp,
+                    modifier = Modifier.widthIn(min = 132.dp),
+                )
+                IconButton(onClick = { columns = (columns + 1).coerceAtMost(slideCount) }, enabled = columns < slideCount) {
+                    Icon(XnotesIcons.plus, contentDescription = stringResource(R.string.increase))
+                }
+            }
+            Slider(
+                value = columns.toFloat(),
+                onValueChange = { columns = it.roundToInt().coerceIn(1, slideCount) },
+                valueRange = 1f..slideCount.toFloat(),
+                steps = (slideCount - 2).coerceAtLeast(0),
+            )
+            Text(
+                stringResource(R.string.pptx_columns_hint),
+                color = LocalPalette.current.textDim.toComposeColor(),
+                fontSize = 13.sp,
+            )
         }
     }
 }

@@ -694,7 +694,11 @@
     <string name="err_read_file">Could not read the file.</string>
     <string name="err_insert_pdf">Could not insert that PDF.</string>
     <string name="err_insert_pptx">Could not insert that presentation.</string>
-    <string name="inserted_pptx_slides">Inserted %1$d slides in one column. Widen the selected deck to add columns.</string>
+    <string name="inserted_pptx_slides">Inserted %1$d slides. Choose Columns in the toolbar to set the layout.</string>
+    <string name="pptx_columns_title">Slide columns</string>
+    <string name="pptx_columns_description">Choose a column count for %1$d slides.</string>
+    <string name="pptx_columns_count">%1$d columns</string>
+    <string name="pptx_columns_hint">Slides keep their original proportions. You can change this later.</string>
     <string name="err_open_second">Could not open the second note.</string>
     <string name="share_named">Share %1$s</string>
     <string name="err_share_note">Could not share the note.</string>
