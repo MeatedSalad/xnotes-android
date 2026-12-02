@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -65,6 +66,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.IntOffset
@@ -125,6 +127,24 @@ private data class FunctionPlot(
     val curves: List<PlotCurve>,
     val asymptotes: List<PlotAsymptote>,
 )
+
+private data class PlotDomain(val minX: Double, val maxX: Double, val minY: Double, val maxY: Double)
+
+internal data class FunctionValueRow(val x: Double, val value: Double?)
+
+internal fun functionValueRows(
+    expression: FunctionExpression,
+    centerX: Double,
+    step: Double,
+    answer: Double = Double.NaN,
+): List<FunctionValueRow> {
+    if (!centerX.isFinite() || !step.isFinite() || step <= 0.0) return emptyList()
+    return (-2..2).map { offset ->
+        val x = centerX + offset * step
+        val value = runCatching { expression.evaluate(x, answer = answer) }.getOrNull()?.takeUnless { it.isNaN() }
+        FunctionValueRow(x, value)
+    }
+}
 
 /** One aligned keyboard: structural math keys, a number pad, operators, and cursor controls. */
 private val calculatorKeys = listOf(
@@ -1008,6 +1028,8 @@ private fun FunctionPane(
         }
     }
     val plot = remember(parsedFunctions) { createPlot(parsedFunctions) }
+    var traceX by remember(plot) { mutableStateOf<Double?>(null) }
+    var valueTableOpen by remember { mutableStateOf(false) }
     var graphInsertError by remember(plot) { mutableStateOf(false) }
     var renderedGraphSvg by remember(plot, graphXUnit, graphYUnit, palette.text) { mutableStateOf<String?>(null) }
     val activeRow = functions.firstOrNull { it.id == activeFunctionId }
@@ -1129,9 +1151,24 @@ private fun FunctionPane(
             }
             PanelCard(Modifier.weight(1f), padding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PanelCaption("Graph", end = {
+                    PanelCaption("Graph")
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PanelChip(
+                            "Trace",
+                            selected = traceX != null,
+                            enabled = plot != null,
+                            onClick = {
+                                traceX = if (traceX == null) plot?.let { (it.minX + it.maxX) / 2.0 } else null
+                            },
+                        )
+                        PanelChip("Table", enabled = activeExpression != null) { valueTableOpen = true }
                         SheetButton(
                             "Insert graph",
+                            modifier = Modifier.weight(1f),
                             kind = ButtonKind.CONFIRM,
                             enabled = plot?.curves?.isNotEmpty() == true && renderedGraphSvg != null,
                         ) {
@@ -1139,13 +1176,28 @@ private fun FunctionPane(
                             graphInsertError = !onInsertGraph(svg.toByteArray(Charsets.UTF_8))
                             if (!graphInsertError) onDismiss()
                         }
-                    })
+                    }
+                    traceX?.let { x ->
+                        val readout = parsedFunctions.joinToString("   ") { function ->
+                            val value = runCatching { function.expression.evaluate(x, answer = answer) }.getOrNull()
+                            "${function.label.substringBefore('(')}(${formatMathValue(x)})=${value?.let(::formatMathValue) ?: "Undefined"}"
+                        }
+                        Text(
+                            readout,
+                            color = palette.text.toComposeColor(),
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (plot != null) {
                         FunctionPlotPreview(
                             plot,
                             palette.text,
                             graphXUnit,
                             graphYUnit,
+                            traceX,
+                            onTraceXChange = { traceX = it },
                             onGraphSvg = { renderedGraphSvg = it },
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1171,6 +1223,66 @@ private fun FunctionPane(
                             color = palette.textDim.toComposeColor(),
                             fontSize = 12.sp,
                         )
+                    }
+                }
+            }
+        }
+    }
+    if (valueTableOpen) {
+        activeExpression?.let { expression ->
+            FunctionValueTableDialog(
+                functionName = activeFunctionName,
+                expression = expression,
+                centerX = limitAt ?: 0.0,
+                answer = answer,
+                onDismiss = { valueTableOpen = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FunctionValueTableDialog(
+    functionName: String,
+    expression: FunctionExpression,
+    centerX: Double,
+    answer: Double,
+    onDismiss: () -> Unit,
+) {
+    var step by remember(expression.source, centerX) { mutableStateOf(1.0) }
+    val steps = listOf(0.1, 0.5, 1.0, 2.0, 5.0)
+    val rows = remember(expression, centerX, step, answer) { functionValueRows(expression, centerX, step, answer) }
+    SheetDialog(
+        title = "Value table",
+        text = "$functionName(x), centered at x = ${formatMathValue(centerX)}",
+        onDismiss = onDismiss,
+        action = { PanelChip("Close", onClick = onDismiss) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Step", color = LocalPalette.current.textDim.toComposeColor(), fontSize = 13.sp)
+                steps.forEach { choice ->
+                    PanelChip(formatMathValue(choice), selected = step == choice) { step = choice }
+                }
+            }
+            PanelCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("x", color = LocalPalette.current.textDim.toComposeColor(), fontWeight = FontWeight.Medium)
+                        Text("$functionName(x)", color = LocalPalette.current.textDim.toComposeColor(), fontWeight = FontWeight.Medium)
+                    }
+                    rows.forEachIndexed { index, row ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(formatMathValue(row.x), color = LocalPalette.current.text.toComposeColor())
+                            Text(row.value?.let(::formatMathValue) ?: "Undefined", color = LocalPalette.current.text.toComposeColor())
+                        }
+                        if (index < rows.lastIndex) MenuDivider()
                     }
                 }
             }
@@ -1383,28 +1495,67 @@ private fun FunctionPlotPreview(
     axisColor: Rgba,
     xUnitSvg: Float?,
     yUnitSvg: Float?,
+    traceX: Double?,
+    onTraceXChange: (Double) -> Unit,
     onGraphSvg: (String) -> Unit,
 ) {
     val spec = remember(plot, axisColor, xUnitSvg, yUnitSvg) {
         functionPlotSpec(plot, axisColor, xUnitSvg, yUnitSvg)
     }
+    val domain = remember(plot, xUnitSvg, yUnitSvg) { functionPlotDomain(plot, xUnitSvg, yUnitSvg) }
     val currentSpec by rememberUpdatedState(spec)
     val currentOnGraphSvg by rememberUpdatedState(onGraphSvg)
+    val currentOnTraceXChange by rememberUpdatedState(onTraceXChange)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val previewHeight = maxWidth * (GRAPH_EXPORT_HEIGHT / GRAPH_EXPORT_WIDTH)
-        AndroidView(
-            factory = { context ->
-                FunctionPlotWebView(context) { key, svg ->
-                    if (key == currentSpec) currentOnGraphSvg(svg)
-                }.apply {
-                    loadUrl("file:///android_asset/function-plot/graph.html")
+        val previewHeight = minOf(maxWidth * (GRAPH_EXPORT_HEIGHT / GRAPH_EXPORT_WIDTH), 190.dp)
+        Box(Modifier.fillMaxWidth().height(previewHeight)) {
+            AndroidView(
+                factory = { context ->
+                    FunctionPlotWebView(context) { key, svg ->
+                        if (key == currentSpec) currentOnGraphSvg(svg)
+                    }.apply {
+                        loadUrl("file:///android_asset/function-plot/graph.html")
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                update = { it.render(spec) },
+                onRelease = { it.release() },
+            )
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(domain) {
+                    val canvasWidth = size.width.toFloat()
+                    val canvasHeight = size.height.toFloat()
+                    detectTapGestures { point ->
+                        val left = canvasWidth * 24f / GRAPH_EXPORT_WIDTH
+                        val right = canvasWidth * (GRAPH_EXPORT_WIDTH - 24f) / GRAPH_EXPORT_WIDTH
+                        val top = canvasHeight * 20f / GRAPH_EXPORT_HEIGHT
+                        val bottom = canvasHeight * (GRAPH_EXPORT_HEIGHT - 20f) / GRAPH_EXPORT_HEIGHT
+                        if (point.x in left..right && point.y in top..bottom && right > left) {
+                            val fraction = ((point.x - left) / (right - left)).toDouble()
+                            currentOnTraceXChange(domain.minX + fraction * (domain.maxX - domain.minX))
+                        }
+                    }
+                },
+            ) {
+                val x = traceX?.takeIf { it in domain.minX..domain.maxX } ?: return@Canvas
+                val left = size.width * 24f / GRAPH_EXPORT_WIDTH
+                val right = size.width * (GRAPH_EXPORT_WIDTH - 24f) / GRAPH_EXPORT_WIDTH
+                val top = size.height * 20f / GRAPH_EXPORT_HEIGHT
+                val bottom = size.height * (GRAPH_EXPORT_HEIGHT - 20f) / GRAPH_EXPORT_HEIGHT
+                val xFraction = ((x - domain.minX) / (domain.maxX - domain.minX)).toFloat()
+                val xPixel = left + xFraction * (right - left)
+                drawLine(axisColor.toComposeColor().copy(alpha = 0.65f), Offset(xPixel, top), Offset(xPixel, bottom), strokeWidth = 1.dp.toPx())
+                plot.curves.forEach { curve ->
+                    val y = runCatching { curve.expression.evaluate(x) }.getOrNull()
+                        ?.takeIf { it.isFinite() && it in domain.minY..domain.maxY } ?: return@forEach
+                    val yFraction = ((y - domain.minY) / (domain.maxY - domain.minY)).toFloat()
+                    val point = Offset(xPixel, bottom - yFraction * (bottom - top))
+                    drawCircle(curve.color.toComposeColor(), radius = 5.dp.toPx(), center = point)
+                    drawCircle(Color.White, radius = 2.dp.toPx(), center = point)
                 }
-            },
-            modifier = Modifier.fillMaxWidth().height(previewHeight),
-            update = { it.render(spec) },
-            onRelease = { it.release() },
-        )
+            }
+        }
     }
 }
 
@@ -1474,18 +1625,11 @@ private class FunctionPlotWebView(
 }
 
 private fun functionPlotSpec(plot: FunctionPlot, axisColor: Rgba, xUnitSvg: Float?, yUnitSvg: Float?): String {
-    val plotWidth = GRAPH_EXPORT_WIDTH - 48f
-    val plotHeight = GRAPH_EXPORT_HEIGHT - 40f
-    val defaultXUnit = plotWidth / (plot.maxX - plot.minX).toFloat()
-    val defaultYUnit = plotHeight / (plot.maxY - plot.minY).toFloat()
-    val xRange = plotWidth / (xUnitSvg ?: defaultXUnit)
-    val yRange = plotHeight / (yUnitSvg ?: defaultYUnit)
-    val centerY = (plot.minY + plot.maxY) / 2.0
-    val centerX = (plot.minX + plot.maxX) / 2.0
-    val xMin = centerX - xRange / 2.0
-    val xMax = centerX + xRange / 2.0
-    val yMin = centerY - yRange / 2.0
-    val yMax = centerY + yRange / 2.0
+    val domain = functionPlotDomain(plot, xUnitSvg, yUnitSvg)
+    val xMin = domain.minX
+    val xMax = domain.maxX
+    val yMin = domain.minY
+    val yMax = domain.maxY
     val functions = JSONArray().apply {
         plot.curves.forEach { curve ->
             val function = JSONObject()
@@ -1523,6 +1667,18 @@ private fun functionPlotSpec(plot: FunctionPlot, axisColor: Rgba, xUnitSvg: Floa
         .put("functions", functions)
         .put("asymptotes", asymptotes)
         .toString()
+}
+
+private fun functionPlotDomain(plot: FunctionPlot, xUnitSvg: Float?, yUnitSvg: Float?): PlotDomain {
+    val plotWidth = GRAPH_EXPORT_WIDTH - 48f
+    val plotHeight = GRAPH_EXPORT_HEIGHT - 40f
+    val defaultXUnit = plotWidth / (plot.maxX - plot.minX).toFloat()
+    val defaultYUnit = plotHeight / (plot.maxY - plot.minY).toFloat()
+    val xRange = plotWidth / (xUnitSvg ?: defaultXUnit)
+    val yRange = plotHeight / (yUnitSvg ?: defaultYUnit)
+    val centerX = (plot.minX + plot.maxX) / 2.0
+    val centerY = (plot.minY + plot.maxY) / 2.0
+    return PlotDomain(centerX - xRange / 2.0, centerX + xRange / 2.0, centerY - yRange / 2.0, centerY + yRange / 2.0)
 }
 
 internal fun graphPlotExpression(source: String): String {

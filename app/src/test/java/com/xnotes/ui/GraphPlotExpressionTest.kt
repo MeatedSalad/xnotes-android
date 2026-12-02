@@ -1,5 +1,6 @@
 package com.xnotes.ui
 
+import com.xnotes.core.math.FunctionExpression
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,5 +56,20 @@ class GraphPlotExpressionTest {
         val (minY, maxY) = graphYDomain(-1.0, 1.0)
         assertTrue(minY < 0.0 && maxY > 0.0)
         assertEquals(0.5, -minY / (maxY - minY), 1e-12)
+    }
+
+    @Test
+    fun valueTableSamplesFivePointsAroundItsCenter() {
+        val rows = functionValueRows(FunctionExpression.parse("x^2"), centerX = 1.0, step = 0.5)
+
+        assertEquals(listOf(0.0, 0.5, 1.0, 1.5, 2.0), rows.map { it.x })
+        assertEquals(listOf(0.0, 0.25, 1.0, 2.25, 4.0), rows.map { it.value })
+    }
+
+    @Test
+    fun valueTableMarksOutOfDomainPointsUndefined() {
+        val rows = functionValueRows(FunctionExpression.parse("sqrt(x)"), centerX = -1.0, step = 1.0)
+
+        assertEquals(listOf(null, null, null, 0.0, 1.0), rows.map { it.value })
     }
 }
