@@ -32,6 +32,9 @@ class ImageItem(
     var part: Rect? = null,
 ) : CanvasItem, Resizable {
 
+    /** True when this image belongs to a responsive image deck whose columns follow its group width. */
+    var gridManaged: Boolean = false
+
     override val kind = KIND
     override val resizable = true
     override var locked = false

@@ -616,6 +616,20 @@ class DocumentCodecTest {
         assertEquals(0.5, back.angle, 1e-12)
     }
 
+    @Test fun responsiveSlideGridMetadataRoundTripsInANote() {
+        val doc = Document(dpi = 150)
+        val page = Page(200.0, 200.0)
+        page.items.add(ImageItem(ImageData(imageFile(), 16, 9), Rect(0.0, 0.0, 160.0, 90.0)).also {
+            it.gridManaged = true
+            it.group = 4
+        })
+        doc.pages.add(page)
+
+        val image = roundTrip(doc).pages[0].items.single() as ImageItem
+        assertTrue(image.gridManaged)
+        assertEquals(4, image.group)
+    }
+
     @Test fun imageKeepsItsZOrderSlot() {
         // Image files stream out of the zip after the manifest, so image items are
         // inserted late; they must still land between the items they were drawn between.

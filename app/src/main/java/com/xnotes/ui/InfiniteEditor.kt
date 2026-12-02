@@ -32,6 +32,7 @@ import com.xnotes.core.infinite.MeshPart
 import com.xnotes.core.infinite.MeshedItem
 import com.xnotes.core.infinite.Minimap
 import com.xnotes.core.infinite.OnCanvas
+import com.xnotes.core.infinite.PptxGridLayout
 import com.xnotes.core.infinite.OverlayTessellator
 import com.xnotes.core.infinite.ReplaceCanvasItems
 import com.xnotes.core.infinite.StrokeTessellator
@@ -132,6 +133,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         selection = { selection },
         itemsIn = { rect -> document.itemsIn(rect) },
         onSelectionChanged = { publishOverlay() },
+        onResponsiveResize = { reflowResponsivePptxDeck(it) },
         onCommitSelection = { commitSelection(it) },
         onLiftSelection = { items, at -> scene.setLift(items, at) },
         devicePxPerDp = { devicePxPerDp },
@@ -1893,7 +1895,40 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         publishOverlay()
     }
 
-    /** Import a local PowerPoint as a two-column grid of individually movable, writable slides. */
+    /** Reflow a complete responsive slide group to the width just chosen with its resize handle. */
+    private fun reflowResponsivePptxDeck(selected: CanvasSelection) {
+        val box = selected.box ?: return
+        if (kotlin.math.abs(box.angle) > 1e-8) return
+        val slides = selected.items.filterIsInstance<ImageItem>()
+        if (slides.size < 2 || slides.size != selected.items.size) return
+        val group = slides.first().group ?: return
+        val deckSlides = document.items.filterIsInstance<ImageItem>().filter { it.gridManaged && it.group == group }
+        if (deckSlides.size != slides.size || !slides.containsAll(deckSlides)) return
+        if (slides.any {
+                !it.gridManaged || it.group != group || it.orientation != 0 || it.angle != 0.0 ||
+                    it.flip != com.xnotes.core.geometry.Flip.NONE || it.part != null
+            }
+        ) return
+
+        val horizontalScale = selected.horizontalScaleFromStart()
+        if (!horizontalScale.isFinite() || horizontalScale <= 0.0 || kotlin.math.abs(horizontalScale - 1.0) < 1e-5) return
+        val baseTileWidth = slides.first().rect.w / horizontalScale
+        val ratios = slides.map { it.image.height.toDouble() / it.image.width }
+        val layout = PptxGridLayout.responsive(
+            heightToWidth = ratios,
+            containerWidth = box.halfW * 2.0,
+            baseTileWidth = baseTileWidth,
+            gap = 36.0 / viewport.zoom.coerceAtLeast(0.1),
+            center = box.center,
+        ) ?: return
+        if (slides.indices.all { slides[it].rect == layout.rects[it] }) return
+
+        slides.forEachIndexed { index, slide -> slide.rect = layout.rects[index] }
+        document.itemsChanged(slides)
+        selected.refreshBox()
+    }
+
+    /** Import a local PowerPoint as a responsive group that gains columns as it is widened. */
     suspend fun insertPptx(
         uri: String,
         webView: android.webkit.WebView,
@@ -1914,33 +1949,22 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val visible = viewport.visibleContentRect()
         val centre = viewport.centerContent
         val ratios = rendered.map { it.height.toDouble() / it.width }
-        val columns = minOf(2, rendered.size)
-        val rows = (rendered.size + columns - 1) / columns
+        if (ratios.isEmpty()) return
         val gap = 36.0 / viewport.zoom.coerceAtLeast(0.1)
-        val preferredTileWidth = visible.w * if (columns == 1) 0.72 else 0.43
+        val preferredTileWidth = visible.w * 0.43
         val heightFitWidth = visible.h * 0.78 / (ratios.maxOrNull() ?: 1.0)
         val tileWidth = minOf(preferredTileWidth, heightFitWidth).coerceAtLeast(240.0)
-        val rowHeights = (0 until rows).map { row ->
-            (row * columns until minOf((row + 1) * columns, rendered.size)).maxOf { tileWidth * ratios[it] }
-        }
-        val totalHeight = rowHeights.sum() + gap * (rows - 1)
-        val rowTops = DoubleArray(rows)
-        var nextTop = centre.y - totalHeight / 2.0
-        for (row in 0 until rows) {
-            rowTops[row] = nextTop
-            nextTop += rowHeights[row] + gap
-        }
+        val initialLayout = PptxGridLayout.fixed(ratios, columns = 1, tileWidth = tileWidth, gap = gap, center = centre)
+            ?: return
+        val group = com.xnotes.core.model.Groups.nextId(document.items)
         val items = rendered.mapIndexed { index, slide ->
-            val row = index / columns
-            val column = index % columns
-            val rowWidth = columns * tileWidth + (columns - 1) * gap
-            val x = centre.x - rowWidth / 2.0 + column * (tileWidth + gap)
-            val rowTop = rowTops[row]
-            val height = tileWidth * ratios[index]
             ImageItem(
                 ImageData(slide.file, slide.width, slide.height),
-                Rect(x, rowTop + (rowHeights[row] - height) / 2.0, tileWidth, height),
-            )
+                initialLayout.rects[index],
+            ).also {
+                it.group = group
+                it.gridManaged = true
+            }
         }
         if (items.isEmpty()) return
         document.addAll(items)

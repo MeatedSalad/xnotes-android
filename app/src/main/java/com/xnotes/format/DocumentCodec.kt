@@ -474,6 +474,7 @@ class DocumentCodec(
         if (item.angle != 0.0) j.name("angle").value(item.angle)
         if (item.flip != Flip.NONE) j.name("flip").value(item.flip.id)
         item.part?.let { j.name("part").beginArray().value(it.x).value(it.y).value(it.w).value(it.h).endArray() }
+        if (item.gridManaged) j.name("grid_managed").value(true)
         item.sync?.let { writeSync(j, it) }
         if (item.locked) j.name("locked").value(true)
         item.group?.let { j.name("group").value(it) }
@@ -976,6 +977,7 @@ class DocumentCodec(
         val sync: SyncMark?,
         val group: Int? = null,
         val part: Rect? = null,
+        val gridManaged: Boolean = false,
     ) : Pending(index, asset)
 
     private class PendingAudio(
@@ -1169,6 +1171,7 @@ class DocumentCodec(
         var srcH = 0
         var orientation = 0
         var angle = 0.0
+        var gridManaged = false
         var pos: Pt? = null
         var width = TextItem.DEFAULT_WIDTH
         var height = 0.0
@@ -1260,6 +1263,7 @@ class DocumentCodec(
                 "src_h" -> s.srcH = intOr(p, 0)
                 "orientation" -> s.orientation = intOr(p, 0)
                 "angle" -> s.angle = doubleOr(p, 0.0)
+                "grid_managed" -> s.gridManaged = boolOr(p, false)
                 "pos" -> s.pos = ptOrNull(p)
                 "width" -> s.width = doubleOr(p, TextItem.DEFAULT_WIDTH).also { s.tapeWidth = it }
                 "height" -> s.height = doubleOr(p, 0.0)
@@ -1321,7 +1325,7 @@ class DocumentCodec(
                     pending.add(
                         PendingImage(
                             items.size + pending.size, asset, s.rect, s.srcW, s.srcH,
-                            s.orientation, s.angle, Flip.fromId(s.flip), s.locked, s.id, sync, s.group, s.part,
+                            s.orientation, s.angle, Flip.fromId(s.flip), s.locked, s.id, sync, s.group, s.part, s.gridManaged,
                         ),
                     )
                 }
@@ -1747,6 +1751,7 @@ class DocumentCodec(
                 it.locked = spec.locked
                 it.sync = spec.sync
                 it.group = spec.group
+                it.gridManaged = spec.gridManaged
             }
     }
 

@@ -292,6 +292,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         if (item.angle != 0.0) j.name("angle").value(item.angle)
         if (item.flip != Flip.NONE) j.name("flip").value(item.flip.id)
         item.part?.let { j.name("part").beginArray().value(it.x).value(it.y).value(it.w).value(it.h).endArray() }
+        if (item.gridManaged) j.name("grid_managed").value(true)
         item.sync?.let { writeSync(j, it) }
         if (item.locked) j.name("locked").value(true)
         item.group?.let { j.name("group").value(it) }
@@ -637,6 +638,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         val sync: SyncMark?,
         val group: Int? = null,
         val part: Rect? = null,
+        val gridManaged: Boolean = false,
     ) : Pending(index, asset)
 
     private class PendingAudio(
@@ -756,6 +758,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         var srcH = 0
         var orientation = 0
         var angle = 0.0
+        var gridManaged = false
         var shape: String? = null
         var geom: String? = null
         var flipGeom: String? = null
@@ -833,6 +836,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
                 "src_h" -> s.srcH = intOr(p, 0)
                 "orientation" -> s.orientation = intOr(p, 0)
                 "angle" -> s.angle = doubleOr(p, 0.0)
+                "grid_managed" -> s.gridManaged = boolOr(p, false)
                 "shape" -> s.shape = stringOr(p, "")
                 "geom" -> s.geom = stringOrNull(p)
                 "flip_geom" -> s.flipGeom = stringOrNull(p)
@@ -882,7 +886,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
                     pending.add(
                         PendingImage(
                             items.size + pending.size, asset, s.rect, s.srcW, s.srcH,
-                            s.orientation, s.angle, Flip.fromId(s.flip), s.locked, s.id, sync, s.group, s.part,
+                            s.orientation, s.angle, Flip.fromId(s.flip), s.locked, s.id, sync, s.group, s.part, s.gridManaged,
                         ),
                     )
                 }
@@ -1196,6 +1200,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
                 it.locked = spec.locked
                 it.sync = spec.sync
                 it.group = spec.group
+                it.gridManaged = spec.gridManaged
             }
     }
 

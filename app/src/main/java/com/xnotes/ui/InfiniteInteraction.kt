@@ -99,6 +99,8 @@ class InfiniteInteraction(
     private val itemsIn: (Rect) -> List<CanvasItem> = { emptyList() },
     /** The selection or its overlay changed: rebuild the chrome geometry. */
     private val onSelectionChanged: () -> Unit = {},
+    /** A finished group resize: lets responsive slide decks reflow before the undo state is recorded. */
+    private val onResponsiveResize: (CanvasSelection) -> Unit = {},
     /** A finished selection drag: push its single undo command. */
     private val onCommitSelection: (com.xnotes.core.history.Command?) -> Unit = {},
     /** Draw [items] displaced by the drag so far, rather than moving them. An empty list ends it. */
@@ -1287,6 +1289,7 @@ class InfiniteInteraction(
             onLiftSelection(emptyList(), LiftTransform.NONE)
             endLift()
         }
+        if (wasResize) onResponsiveResize(sel)
         onCommitSelection(sel.buildCommand(movedOnly = false))
         // A resize of an upright box snaps onto the real bounds, which is what keeps the chrome
         // honest around a text box that refused to shrink past its own text. A turned box cannot be

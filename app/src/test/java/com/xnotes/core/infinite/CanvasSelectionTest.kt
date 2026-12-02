@@ -44,6 +44,20 @@ class CanvasSelectionTest {
 
     // --- membership ---
 
+    @Test fun selectingOneResponsiveSlideSelectsItsWholeDeck() {
+        val slides = List(3) { index ->
+            box(index * 50.0, 0.0).also {
+                it.group = 12
+                it.gridManaged = true
+            }
+        }
+        val selection = CanvasSelection(docOf(*slides.toTypedArray()))
+
+        selection.select(listOf(slides[1]))
+
+        assertEquals(slides.toSet(), selection.items.toSet())
+    }
+
     @Test fun aBandTakesWhateverItOverlaps() {
         val inside = box(10.0, 10.0)
         val outside = box(500.0, 500.0)

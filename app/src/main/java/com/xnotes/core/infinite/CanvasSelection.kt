@@ -326,6 +326,13 @@ class CanvasSelection(private val doc: InfiniteDocument) {
     /** The point a transform turns and scales about: the box as it was when the gesture began. */
     val transformPivot: Pt? get() = startBox?.center
 
+    /** Horizontal size change made since this selection's current transform began. */
+    fun horizontalScaleFromStart(): Double {
+        val before = startBox?.halfW ?: return 1.0
+        val after = box?.halfW ?: return 1.0
+        return if (before > 0.0) after / before else 1.0
+    }
+
     private fun sweptAngle(from: Obb, pointer: Pt): Double {
         val centre = from.center
         // Without a recorded grab, fall back to the grip's own direction, which is the box's local

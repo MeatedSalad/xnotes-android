@@ -400,6 +400,18 @@ class CanvasCodecTest {
         assertArrayEquals(byteArrayOf(2, 2), second.image.file.readBytes())
     }
 
+    @Test fun responsiveSlideGridMetadataRoundTripsOnCanvas() {
+        val doc = InfiniteDocument()
+        doc.add(ImageItem(ImageData(imageFile(), 16, 9), Rect(0.0, 0.0, 160.0, 90.0)).also {
+            it.gridManaged = true
+            it.group = 4
+        })
+
+        val image = roundTrip(doc).items.single() as ImageItem
+        assertTrue(image.gridManaged)
+        assertEquals(4, image.group)
+    }
+
     @Test fun aMirroredImageRoundTrips() {
         val doc = InfiniteDocument()
         doc.add(ImageItem(ImageData(imageFile(), 8, 8), Rect(0.0, 0.0, 8.0, 8.0), orientation = 90, flip = Flip.XY))
