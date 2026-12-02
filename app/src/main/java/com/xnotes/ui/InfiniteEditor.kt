@@ -48,6 +48,7 @@ import com.xnotes.core.model.ImageItem
 import com.xnotes.core.model.PageLayers
 import com.xnotes.core.model.forExport
 import com.xnotes.core.model.deepCopyAll
+import com.xnotes.core.model.deepCopy
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.model.Labelled
 import com.xnotes.core.model.ShapeItem
@@ -83,6 +84,7 @@ import kotlinx.coroutines.ensureActive
 @Stable
 /** How near ink a finger tap during playback may land to play from it, in dp. */
 private const val INK_TAP_DP = 8.0
+private const val LONG_TEXT_BACKGROUND_THRESHOLD = 128
 
 class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ColorDropHost, AudioHost, CropHost {
 
@@ -273,6 +275,10 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
             itemsRevision++
             // Drop any mesh job still running for it, so its result cannot file the record again.
             if (item is ImageItem) vectorMeshGen.remove(item)
+            if (item is ShapeItem) {
+                longTextMeshGen.remove(item)
+                preparedLongTextMeshes.remove(item)
+            }
             scene.remove(item)
             if (item === AudioPlayback.session?.item) AudioPlayback.closeIfGone(this@InfiniteEditor)
         }
@@ -328,6 +334,16 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         // Held back while the front buffer is still the only thing showing this stroke. The
         // document and the history already have it; only its triangles wait.
         for (h in heldItems) if (h === item) return
+        if (item is ShapeItem) {
+            preparedLongTextMeshes.remove(item)?.let { ready ->
+                scene.upsert(item, ready.parts, ready.bounds, committingWetStroke)
+                return
+            }
+            if ((item.label?.text?.length ?: 0) >= LONG_TEXT_BACKGROUND_THRESHOLD) {
+                pushLongTextMesh(item)
+                return
+            }
+        }
         if (item is ImageItem) {
             if (!pushVectorImage(item)) scene.upsertImage(item, item.paintBounds())
             return
@@ -338,6 +354,31 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
             return
         }
         scene.upsert(item, meshed.parts, meshed.bounds, committingWetStroke)
+    }
+
+    /** A saved or edited long passage can be just as expensive as a new one; mesh it off the UI thread. */
+    private fun pushLongTextMesh(item: ShapeItem) {
+        // The text box itself is a rectangle. It is a cheap placeholder while the full text layout
+        // is computed, and avoids asking paintBounds() to measure an uncached passage on this thread.
+        val placeholderBounds = Rect.fromPoints(item.start, item.end)
+        scene.upsert(item, vectorPlaceholder(placeholderBounds), placeholderBounds)
+        val token = longTextMeshSeq.incrementAndGet()
+        longTextMeshGen[item] = token
+        val snapshot = item.deepCopy(textMeasurer) as ShapeItem
+        decodeExecutor.execute {
+            val meshed = try {
+                ItemMesher.mesh(snapshot)
+            } catch (failure: Exception) {
+                android.util.Log.e("InfiniteEditor", "Could not mesh long canvas text", failure)
+                null
+            }
+            view.post {
+                if (!longTextMeshGen.remove(item, token) || !document.containsRef(item)) return@post
+                if (meshed == null || meshed.isEmpty) scene.remove(item)
+                else scene.upsert(item, meshed.parts, meshed.bounds)
+                view.publish()
+            }
+        }
     }
 
     /**
@@ -398,11 +439,17 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     /** Which mesh job owns each vector image's record, so a stale one cannot overwrite a newer. */
     private val vectorMeshGen = java.util.concurrent.ConcurrentHashMap<ImageItem, Long>()
     private val vectorMeshSeq = java.util.concurrent.atomic.AtomicLong()
+    private val longTextMeshGen = java.util.concurrent.ConcurrentHashMap<ShapeItem, Long>()
+    private val longTextMeshSeq = java.util.concurrent.atomic.AtomicLong()
+    /** A passage fully meshed before it is added, so the document listener can publish it at once. */
+    private val preparedLongTextMeshes = java.util.concurrent.ConcurrentHashMap<ShapeItem, MeshedItem>()
 
     /** Re-tessellate the whole document, after a load or a wholesale list replacement. */
     private fun rebuildScene() {
         scene.reset()
         vectorMeshGen.clear()
+        longTextMeshGen.clear()
+        preparedLongTextMeshes.clear()
         scene.batch { for (item in document.items) pushItem(item) }
         scene.setOrder(document.items)
     }
@@ -1703,23 +1750,57 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val visible = viewport.visibleContentRect()
         val centre = viewport.centerContent
         val width = (visible.w * 0.72).coerceAtLeast(300.0)
-        val label = ShapeLabel(
-            text,
-            TextStyle(inkColor, textPointSize, textFace),
-            textMeasurer,
-        )
-        val height = label.height(width).coerceAtLeast(label.lineHeight)
-        val item = ShapeItem(
+        val textColor = inkColor
+        val pointSize = textPointSize
+        val face = textFace
+        val ownerDocument = document
+
+        fun makeItem(label: ShapeLabel, height: Double) = ShapeItem(
             shape = com.xnotes.core.shapes.ShapeKind.RECTANGLE,
             start = Pt(centre.x - width / 2.0, centre.y - height / 2.0),
             end = Pt(centre.x + width / 2.0, centre.y + height / 2.0),
-            strokeRgba = inkColor.withAlpha(0),
+            strokeRgba = textColor.withAlpha(0),
             strokeWidth = 0.0,
         ).also { it.label = label }
-        commitItem(item)
-        selection.select(listOf(item))
-        refresh()
-        publishOverlay()
+
+        fun place(item: ShapeItem) {
+            commitItem(item)
+            selection.select(listOf(item))
+            refresh()
+            publishOverlay()
+        }
+
+        val label = ShapeLabel(text, TextStyle(textColor, pointSize, face), textMeasurer)
+        if (text.length < LONG_TEXT_BACKGROUND_THRESHOLD) {
+            place(makeItem(label, label.height(width).coerceAtLeast(label.lineHeight)))
+            return
+        }
+
+        onMessage?.invoke(appContext.getString(R.string.preparing_long_text), null)
+        decodeExecutor.execute {
+            try {
+                val height = label.height(width).coerceAtLeast(label.lineHeight)
+                val item = makeItem(label, height)
+                val meshed = ItemMesher.mesh(item)
+                view.post {
+                    if (document !== ownerDocument) return@post
+                    if (meshed == null || meshed.isEmpty) {
+                        onMessage?.invoke(appContext.getString(R.string.err_insert_long_text), null)
+                        return@post
+                    }
+                    preparedLongTextMeshes[item] = meshed
+                    place(item)
+                    onMessage?.invoke(appContext.getString(R.string.inserted_long_text), null)
+                }
+            } catch (failure: Exception) {
+                android.util.Log.e("InfiniteEditor", "Could not prepare long canvas text", failure)
+                view.post {
+                    if (document === ownerDocument) {
+                        onMessage?.invoke(appContext.getString(R.string.err_insert_long_text), null)
+                    }
+                }
+            }
+        }
     }
 
     /** Import a PDF onto the infinite canvas as a lightweight, undoable grid of slide/page images. */
@@ -1812,7 +1893,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         publishOverlay()
     }
 
-    /** Import a local PowerPoint as a vertical run of individually movable, writable slides. */
+    /** Import a local PowerPoint as a two-column grid of individually movable, writable slides. */
     suspend fun insertPptx(
         uri: String,
         webView: android.webkit.WebView,
@@ -1833,16 +1914,33 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val visible = viewport.visibleContentRect()
         val centre = viewport.centerContent
         val ratios = rendered.map { it.height.toDouble() / it.width }
-        val maximumRatio = ratios.maxOrNull() ?: return
-        val tileWidth = minOf(visible.w * 0.78, visible.h * 0.76 / maximumRatio).coerceAtLeast(240.0)
-        val gap = 40.0 / viewport.zoom.coerceAtLeast(0.1)
-        var top = centre.y - tileWidth * ratios.first() / 2.0
+        val columns = minOf(2, rendered.size)
+        val rows = (rendered.size + columns - 1) / columns
+        val gap = 36.0 / viewport.zoom.coerceAtLeast(0.1)
+        val preferredTileWidth = visible.w * if (columns == 1) 0.72 else 0.43
+        val heightFitWidth = visible.h * 0.78 / (ratios.maxOrNull() ?: 1.0)
+        val tileWidth = minOf(preferredTileWidth, heightFitWidth).coerceAtLeast(240.0)
+        val rowHeights = (0 until rows).map { row ->
+            (row * columns until minOf((row + 1) * columns, rendered.size)).maxOf { tileWidth * ratios[it] }
+        }
+        val totalHeight = rowHeights.sum() + gap * (rows - 1)
+        val rowTops = DoubleArray(rows)
+        var nextTop = centre.y - totalHeight / 2.0
+        for (row in 0 until rows) {
+            rowTops[row] = nextTop
+            nextTop += rowHeights[row] + gap
+        }
         val items = rendered.mapIndexed { index, slide ->
+            val row = index / columns
+            val column = index % columns
+            val rowWidth = columns * tileWidth + (columns - 1) * gap
+            val x = centre.x - rowWidth / 2.0 + column * (tileWidth + gap)
+            val rowTop = rowTops[row]
             val height = tileWidth * ratios[index]
             ImageItem(
                 ImageData(slide.file, slide.width, slide.height),
-                Rect(centre.x - tileWidth / 2.0, top, tileWidth, height),
-            ).also { top += height + gap }
+                Rect(x, rowTop + (rowHeights[row] - height) / 2.0, tileWidth, height),
+            )
         }
         if (items.isEmpty()) return
         document.addAll(items)

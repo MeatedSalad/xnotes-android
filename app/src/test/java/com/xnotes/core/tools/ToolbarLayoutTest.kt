@@ -199,6 +199,7 @@ class ToolbarLayoutTest {
         val items = ToolbarLayout.CANVAS_DEFAULT.items()
         assertEquals(ToolbarLayout.CANVAS_ITEMS, items.toSet())
         assertEquals(ToolbarLayout.CANVAS_ITEMS.size, items.size)
+        assertEquals(items.indexOf(ToolbarItem.IMAGE) + 1, items.indexOf(ToolbarItem.LONG_TEXT))
     }
 
     @Test fun theCanvasBarHoldsNoPageTools() {

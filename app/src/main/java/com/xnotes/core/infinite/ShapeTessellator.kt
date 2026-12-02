@@ -76,6 +76,12 @@ object ShapeTessellator {
         if (glyphs.isEmpty()) return null
         val rings = glyphs.map { c -> PathFlattener.flatten(c, GLYPH_FLATTEN).map(place) }.filter { it.size >= 3 }
         if (rings.isEmpty()) return null
+        // Text often contains hundreds of separate glyph contours. Triangulator has to classify
+        // every ring against every other ring, so sending a paragraph through it is quadratic.
+        // The parity stencil preserves glyph counters while walking the outlines linearly.
+        if (rings.size > MAX_TEXT_TRIANGULATED_RINGS || rings.sumOf { it.size } > MAX_TEXT_TRIANGULATED_VERTICES) {
+            return stencilPart(rings, color)
+        }
         Triangulator.triangulate(rings, FillRule.NONZERO)?.let { mesh ->
             val b = MeshBuilder(mesh.points.size, mesh.indices.size)
             into(b, mesh)
@@ -211,4 +217,8 @@ object ShapeTessellator {
 
     /** Glyph outlines arrive as polylines already; this only guards a host that hands back curves. */
     private const val GLYPH_FLATTEN = 0.05
+
+    /** Keep short labels on triangles; long passages use the linear stencil path. */
+    private const val MAX_TEXT_TRIANGULATED_RINGS = 64
+    private const val MAX_TEXT_TRIANGULATED_VERTICES = 2048
 }

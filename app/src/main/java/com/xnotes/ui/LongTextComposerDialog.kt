@@ -89,7 +89,9 @@ internal fun LongTextComposerDialog(
                             .focusRequester(focusRequester),
                         placeholder = { Text(stringResource(R.string.long_text_hint)) },
                         minLines = 5,
-                        maxLines = Int.MAX_VALUE,
+                        // Keep the editor's measured height bounded. The field scrolls internally
+                        // for longer passages, instead of asking Compose to lay out every line at once.
+                        maxLines = 12,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         shape = RoundedCornerShape(16.dp),
                     )

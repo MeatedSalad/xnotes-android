@@ -220,6 +220,7 @@ private fun ToolbarItemView(
             ToolbarIcon(XnotesIcons.ruler, stringResource(R.string.tool_ruler), active = editor.rulerVisible) { editor.toggleRuler() }
 
         ToolbarItem.IMAGE -> NoteInsertMenu(editor, onInsertImage, onTakePhoto, onAddStickers, onInsertAudio, onRecordAudio, onInsertPdf)
+        ToolbarItem.LONG_TEXT -> LongTextToolbarButton(editor::insertLongText)
 
         ToolbarItem.UNDO -> ToolbarIcon(XnotesIcons.undo, stringResource(R.string.undo), enabled = editor.canUndo, shortcut = Keys.UNDO) { editor.undo() }
         ToolbarItem.REDO -> ToolbarIcon(XnotesIcons.redo, stringResource(R.string.redo), enabled = editor.canRedo, shortcut = Keys.REDO) { editor.redo() }
@@ -558,7 +559,6 @@ private fun NoteInsertMenu(editor: Editor, onInsertImage: () -> Unit, onTakePhot
             InsertRow(XnotesIcons.importDoc, stringResource(R.string.insert_pdf)) { onInsertPdf() },
         ),
         onMathTools = { mathToolsOpen = true },
-        onInsertText = editor::insertLongText,
         onAudioFromFile = onInsertAudio,
         onRecord = onRecordAudio,
     ) {

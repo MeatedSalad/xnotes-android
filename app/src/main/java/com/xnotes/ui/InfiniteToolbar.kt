@@ -144,6 +144,8 @@ fun InfiniteToolbar(
                         active = editor.wandEnabled,
                     ) { editor.toggleWand() }
 
+                    ToolbarItem.LONG_TEXT -> LongTextToolbarButton(editor::insertLongText)
+
                     ToolbarItem.IMAGE -> InsertButton(
                         owner = editor,
                         imageRows = listOf(
@@ -154,7 +156,6 @@ fun InfiniteToolbar(
                             InsertRow(XnotesIcons.importDoc, stringResource(R.string.insert_pdf_pages)) { onInsertPdf() },
                             InsertRow(XnotesIcons.importDoc, stringResource(R.string.insert_pptx_slides)) { onInsertPptx() },
                         ),
-                        onInsertText = editor::insertLongText,
                         onMathTools = { mathToolsOpen = true },
                         onAudioFromFile = onInsertAudio,
                         onRecord = onRecordAudio,

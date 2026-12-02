@@ -14,6 +14,8 @@ import com.xnotes.core.shapes.PathRole
 import com.xnotes.core.shapes.ShapePath
 import com.xnotes.core.shapes.ShapeKind
 import com.xnotes.core.vector.PathFlattener
+import com.xnotes.core.vector.VectorContour
+import com.xnotes.core.vector.VectorSeg
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -330,5 +332,19 @@ class ShapeTessellatorTest {
         s.labelHidden = true
         assertEquals(null, ShapeTessellator.labelPart(s))
         assertEquals(1, ItemMesher.mesh(s)!!.parts.size)
+    }
+
+    @Test fun longGlyphRunsUseTheLinearStencilPath() {
+        val glyphs = (0 until 80).map { i ->
+            val x = i * 4.0
+            VectorContour(
+                Pt(x, 0.0),
+                listOf(VectorSeg.Line(Pt(x + 2.0, 0.0)), VectorSeg.Line(Pt(x + 2.0, 2.0)), VectorSeg.Line(Pt(x, 2.0))),
+                closed = true,
+            )
+        }
+        val part = ShapeTessellator.textPart(glyphs, Rgba(20, 30, 40, 255)) { it }!!
+        assertEquals(InkPass.EVEN_ODD, part.pass)
+        assertTrue(part.mesh.triangleCount > 0)
     }
 }

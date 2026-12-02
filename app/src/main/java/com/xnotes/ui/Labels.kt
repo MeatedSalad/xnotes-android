@@ -103,6 +103,7 @@ val ToolbarItem.labelRes: Int
         ToolbarItem.TEXT_BOX -> R.string.tool_text_box
         ToolbarItem.MARKUP -> R.string.tool_markup
         ToolbarItem.IMAGE -> R.string.insert
+        ToolbarItem.LONG_TEXT -> R.string.insert_text
         ToolbarItem.UNDO -> R.string.undo
         ToolbarItem.REDO -> R.string.redo
         ToolbarItem.COLORS -> R.string.toolbar_colours

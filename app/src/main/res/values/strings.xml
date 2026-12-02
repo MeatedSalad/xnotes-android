@@ -345,10 +345,13 @@
     <string name="insert_image">Insert image</string>
     <string name="insert_group_image">Image</string>
     <string name="insert_group_audio">Audio</string>
-    <string name="insert_group_text_files">Text &amp; files</string>
+    <string name="insert_group_text_files">Files</string>
     <string name="insert_text">Add text</string>
     <string name="long_text_title">Add text</string>
     <string name="long_text_hint">Write or paste your text</string>
+    <string name="preparing_long_text">Preparing text…</string>
+    <string name="inserted_long_text">Text added.</string>
+    <string name="err_insert_long_text">Couldn’t add this text. Try a shorter passage.</string>
     <string name="audio_from_file">Audio from file…</string>
     <string name="err_audio_too_big">This audio file is too large to attach.</string>
     <string name="err_audio_unplayable">This audio file cannot be played on this device.</string>
@@ -691,7 +694,7 @@
     <string name="err_read_file">Could not read the file.</string>
     <string name="err_insert_pdf">Could not insert that PDF.</string>
     <string name="err_insert_pptx">Could not insert that presentation.</string>
-    <string name="inserted_pptx_slides">Inserted %1$d slides. Each can be moved and annotated.</string>
+    <string name="inserted_pptx_slides">Inserted %1$d slides. Select a slide to resize or move it.</string>
     <string name="err_open_second">Could not open the second note.</string>
     <string name="share_named">Share %1$s</string>
     <string name="err_share_note">Could not share the note.</string>
